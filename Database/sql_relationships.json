@@ -1,5 +1,11 @@
 [
   {
+    "parent_table": "agents",
+    "child_table": "agentCompanySettings",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_agentCompanySettings_agents"
+  },
+  {
     "parent_table": "arcadeGames",
     "child_table": "arcadeRounds",
     "type": "||--o{",
@@ -36,10 +42,22 @@
     "fk_constraint_name": "fk_FK_journalEntryLines_account"
   },
   {
+    "parent_table": "clientFaceRecognitions",
+    "child_table": "addresses",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_addresses_clientFaceRecognitions"
+  },
+  {
     "parent_table": "clientFollowUpsStatus",
     "child_table": "clientFollowUps",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_clientFollowUps_status"
+  },
+  {
+    "parent_table": "clients",
+    "child_table": "addresses",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_addresses_clients"
   },
   {
     "parent_table": "clients",
@@ -85,6 +103,12 @@
   },
   {
     "parent_table": "clients",
+    "child_table": "platformFees",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_platformFees_clients"
+  },
+  {
+    "parent_table": "clients",
     "child_table": "transactionNotifications",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_transactionNotifications_clients_clientId"
@@ -100,6 +124,18 @@
     "child_table": "companyPaymentAccounts",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_companyPaymentAccounts_terminal"
+  },
+  {
+    "parent_table": "companies",
+    "child_table": "addresses",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_addresses_companies"
+  },
+  {
+    "parent_table": "companies",
+    "child_table": "agentCompanySettings",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_agentCompanySettings_companies"
   },
   {
     "parent_table": "companies",
@@ -139,6 +175,18 @@
   },
   {
     "parent_table": "companies",
+    "child_table": "customerCreditPolicys",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_customerCreditPolicys_companies"
+  },
+  {
+    "parent_table": "companies",
+    "child_table": "customerCreditPolicyVersions",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_customerCreditPolicyVersions_companies"
+  },
+  {
+    "parent_table": "companies",
     "child_table": "demandSignals",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_demandSignals_companies"
@@ -169,6 +217,12 @@
   },
   {
     "parent_table": "companies",
+    "child_table": "operationalNotices",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_operationalNotices_companies"
+  },
+  {
+    "parent_table": "companies",
     "child_table": "productConsumptions",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_productConsumptions_companies_companyId"
@@ -196,6 +250,18 @@
     "child_table": "users",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_users_companies"
+  },
+  {
+    "parent_table": "companies",
+    "child_table": "whatsappMessageDeliveries",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_whatsappMessageDeliveries_companies"
+  },
+  {
+    "parent_table": "customerCreditPolicys",
+    "child_table": "customerCreditPolicyVersions",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_customerCreditPolicyVersions_customerCreditPolicys"
   },
   {
     "parent_table": "employees",
@@ -274,6 +340,12 @@
     "child_table": "paymentIntents",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_paymentIntents_loans"
+  },
+  {
+    "parent_table": "loans",
+    "child_table": "platformFees",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_platformFees_loans"
   },
   {
     "parent_table": "marketingLeadAttributions",
@@ -445,6 +517,12 @@
   },
   {
     "parent_table": "pushNotifications",
+    "child_table": "notificationAudiences",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_notificationAudiences_pushNotifications"
+  },
+  {
+    "parent_table": "pushNotifications",
     "child_table": "notificationDeliveries",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_NotificationDeliveries_PushNotifications"
@@ -472,6 +550,12 @@
     "child_table": "userCompanies",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_users_companies_roles"
+  },
+  {
+    "parent_table": "savedPaymentMethods",
+    "child_table": "platformFees",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_platformFees_savedPaymentMethods"
   },
   {
     "parent_table": "sellListings",
@@ -580,5 +664,17 @@
     "child_table": "whatsappConversations",
     "type": "||--o{",
     "fk_constraint_name": "fk_FK_whatsappConversations_channel"
+  },
+  {
+    "parent_table": "whatsappChannels",
+    "child_table": "whatsappMessageDeliveries",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_whatsappMessageDeliveries_whatsappChannels"
+  },
+  {
+    "parent_table": "whatsappMessages",
+    "child_table": "whatsappMessageDeliveries",
+    "type": "||--o{",
+    "fk_constraint_name": "fk_FK_whatsappMessageDeliveries_whatsappMessages"
   }
 ]

@@ -9,6 +9,20 @@
     "proposes_writes": false
   },
   {
+    "folder": "agents/aval_voice",
+    "name": "aval_voice_agent",
+    "kind": "Agent",
+    "model": null,
+    "description": "Live call to a proposed aval: confirms identity, relationship and free will, and PROPOSES a GUARANTOR_CALL_RESULT or REQUEST_HUMAN. Never makes anyone an aval.",
+    "tools": [
+      "confirm_guarantor_identity",
+      "record_answer",
+      "request_human",
+      "end_call"
+    ],
+    "proposes_writes": false
+  },
+  {
     "folder": "agents/borrower",
     "name": "borrower_agent",
     "kind": "Agent",
@@ -25,6 +39,15 @@
     "kind": "Agent",
     "model": null,
     "description": "Transcribes a business owner's audio note (or reads their text) and restates the need in English with domain terms.",
+    "tools": [],
+    "proposes_writes": false
+  },
+  {
+    "folder": "agents/business_menu",
+    "name": "business_menu_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "At POS signup, reads the new business's menu, catalog or price list (file or web page) and summarizes what it sells and which POS modules it needs. No tools, writes nothing.",
     "tools": [],
     "proposes_writes": false
   },
@@ -51,6 +74,31 @@
       "get_client_loans"
     ],
     "proposes_writes": false
+  },
+  {
+    "folder": "agents/collections_voice",
+    "name": "collections_voice_agent",
+    "kind": "Agent",
+    "model": null,
+    "description": "Live collections call: confirms the borrower's identity, explains the overdue situation and PROPOSES a PROMISE_TO_PAY or REQUEST_HUMAN. Never confirms a payment.",
+    "tools": [
+      "propose_action",
+      "confirm_customer_identity",
+      "end_call"
+    ],
+    "proposes_writes": true
+  },
+  {
+    "folder": "agents/collections_whatsapp",
+    "name": "collections_whatsapp_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "WhatsApp collections: tells a borrower their own loan situation and PROPOSES a PROMISE_TO_PAY or REQUEST_HUMAN. Never confirms a payment.",
+    "tools": [
+      "get_my_loan_situation",
+      "propose_action"
+    ],
+    "proposes_writes": true
   },
   {
     "folder": "agents/contract",
@@ -148,6 +196,15 @@
     "proposes_writes": false
   },
   {
+    "folder": "agents/payroll_receipt",
+    "name": "payroll_receipt_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "Transcribes worker, CURP, RFC, dates and totals from a payslip. Never sees the INE and never decides.",
+    "tools": [],
+    "proposes_writes": false
+  },
+  {
     "folder": "agents/pos_accounting_support",
     "name": "pos_accounting_support_agent",
     "kind": "Agent",
@@ -237,6 +294,15 @@
     "proposes_writes": false
   },
   {
+    "folder": "agents/proof_of_address",
+    "name": "proof_of_address_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "Transcribes holder, address and date from a utility bill. Never sees the INE and never decides.",
+    "tools": [],
+    "proposes_writes": false
+  },
+  {
     "folder": "agents/recommendation",
     "name": "recommendation_agent",
     "kind": "Agent",
@@ -257,6 +323,15 @@
     "tools": [
       "get_credit_score"
     ],
+    "proposes_writes": false
+  },
+  {
+    "folder": "agents/service_finder",
+    "name": "service_finder_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "On the signup page, finds out which service a visitor wants from what they write, asking at most a couple of short questions. No tools, writes nothing.",
+    "tools": [],
     "proposes_writes": false
   },
   {

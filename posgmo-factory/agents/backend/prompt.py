@@ -475,6 +475,18 @@ Rules for connector routes:
 Use this pattern for modules with 4+ named operations (loans, chat, legal, disbursement, contracts).
 Single SP, single endpoint, string-action routing. No separate _all / _one SPs.
 
+**Names come from gate_result.action_router — use them verbatim.** The gate derives
+every name once (sp_name, envelope_key, endpoint_path, module_file, route_file,
+handler) and the reviewer checks against the same values. Wherever the templates
+below say `sp_{{module}}`, `{{domainKey}}`, `modules/{{module}}.py`,
+`routes_/{{module}}.py`, `/{{domainKey}}` or `{{module}}_sp`, substitute
+action_router.sp_name, .envelope_key, .module_file, .route_file, .endpoint_path and
+.handler. Implement EXACTLY the actions in action_router.actions — one branch per
+action, none missing, none invented.
+backend_artifacts for ACTION_ROUTER: module_file.path = action_router.module_file,
+route_file.path = action_router.route_file, docs_files = [] (the route description lists
+every action instead).
+
 #### modules/{{module}}.py — ACTION_ROUTER pattern:
 
 ```python

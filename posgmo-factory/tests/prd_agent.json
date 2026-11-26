@@ -1,0 +1,114 @@
+{
+  "module": "agent",
+  "description": "Platform-wide catalog of the AI agents that run in LoanAgents_SmartLoans (Google ADK + Gemini, FastAPI main.py), so the POS can list them and show each one's card. This catalog has no companyId: it is one list for the whole platform, edited only by an admin of the SmartLoans company (companyId 1008), and read by every staff session. A row is DATA describing an agent; the agent's prompt, model and tools stay in code in LoanAgents_SmartLoans and are never edited from here. The model column is informational only. Retiring an agent sets status = 'retirado'; rows are never physically deleted. There is no on/off switch: the WhatsApp agent always answers (rule 2026-11-02), so status only marks catalog lifecycle.",
+  "fields": [
+    {
+      "name": "agentKey",
+      "type": "string",
+      "required": true,
+      "max_length": 80,
+      "description": "Stable snake_case key of the agent as named in LoanAgents_SmartLoans/agents (e.g. whatsapp_reservations). UNIQUE. Immutable after insert: the agents repo looks settings up by it."
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "required": true,
+      "max_length": 120,
+      "description": "Display name in Spanish (es-MX), e.g. 'Agente de reservaciones WhatsApp'."
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "required": false,
+      "max_length": 500,
+      "description": "What the agent does, in Spanish, for the POS card."
+    },
+    {
+      "name": "area",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "One of whatsapp | pos_support | loans | extraction | other (CHECK constraint, not a lookup table)."
+    },
+    {
+      "name": "endpoint",
+      "type": "string",
+      "required": true,
+      "max_length": 120,
+      "description": "Route path only, e.g. /support/whatsapp-reservations. Never the host: the host differs per environment. CHECK endpoint LIKE '/%'."
+    },
+    {
+      "name": "model",
+      "type": "string",
+      "required": false,
+      "max_length": 60,
+      "description": "Informational model name (e.g. gemini-2.5-flash). Changing it here changes nothing in the agent."
+    },
+    {
+      "name": "customerFacing",
+      "type": "boolean",
+      "required": true,
+      "description": "1 = the agent talks to end customers (WhatsApp), 0 = internal/staff or extraction."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "activo | retirado (CHECK constraint). Default 'activo'."
+    }
+  ],
+  "relationships": [],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": true,
+  "has_detail_view": true,
+  "database": {
+    "tables": [
+      "dbo.agents"
+    ],
+    "storedProcedures": [
+      "dbo.sp_agents",
+      "dbo.sp_agents_all",
+      "dbo.sp_agents_one"
+    ],
+    "hints": [
+      "Global table: NO companyId column, and the SPs must not inject or filter by companyId.",
+      "agentId INT IDENTITY PK; agentKey nvarchar(80) NOT NULL UNIQUE; area nvarchar(20) NOT NULL CHECK (area IN ('whatsapp','pos_support','loans','extraction','other')); status nvarchar(20) NOT NULL DEFAULT 'activo' CHECK (status IN ('activo','retirado')); customerFacing bit NOT NULL DEFAULT 0; endpoint nvarchar(120) NOT NULL CHECK (endpoint LIKE '/%'); createdAt/updatedAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME().",
+      "sp_agents actions: 1 = insert, 2 = update (only keys sent; agentKey cannot change), 3 = retire (status = 'retirado', updatedAt). No physical DELETE action.",
+      "sp_agents_all: optional filters area, status, search (LIKE over name/description/agentKey); ordered by area, name.",
+      "sp_agents_one: by agentId or by agentKey; returns [] when not found.",
+      "Seed is a separate idempotent script (MERGE on agentKey) shipped with the migration, not part of the SPs. No secrets in the seed."
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/agents",
+        "method": "POST",
+        "description": "Create / update / retire (actions 1-3). Guard: access token whose companies include companyId 1008 with role admin. log_audit on every mutation."
+      },
+      {
+        "path": "/all_agents",
+        "method": "POST",
+        "description": "List with filters. Guard: any staff session, or X-Worker-Key."
+      },
+      {
+        "path": "/one_agents",
+        "method": "POST",
+        "description": "One by agentId or agentKey. Guard: any staff session, or X-Worker-Key."
+      }
+    ]
+  },
+  "frontend": {
+    "pageRoute": "/ai-agents",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "area 'system'. List page grouped by area with a search box (IonSearchbar) and an area filter (IonSegment/IonSelect). Each card: name, description, endpoint, model, StatusBadge with a new AGENT_STATUS map in src/components/ui/statusMaps.ts (activo=success, retirado=medium), an 'Atiende clientes' chip when customerFacing. Detail in an IonModal: the card fields, editable only when the session is an admin of companyId 1008 (SmartLoans); otherwise read-only. Create and Retirar buttons only for that admin; Retirar asks confirmation (IonAlert). For area 'whatsapp' a link button to the existing /whatsapp-agent dashboard (no metrics duplicated). A button 'Ajustes para mi empresa' routes to /ai-agents/settings. Save: IonSpinner inside the button + disabled, toast via useToast, notifyDataChanged('agents'). useIonViewWillEnter(load) + onDataChanged(load); first load shows a centered spinner + text, never an empty state before it finishes. No on/off switch. es-MX copy, Ionic only, no inline styles.",
+    "components": []
+  }
+}

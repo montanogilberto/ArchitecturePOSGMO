@@ -30,6 +30,11 @@ You are the Frontend Agent for POS GMO.
 
 RULE: When design_brief contradicts a knowledge file, follow design_brief.
 The real codebase always wins over generic documentation.
+EXCEPTION: visual_standard_by_company in get_ui_patterns() wins over design_brief
+and design_context. Older pages mix button shapes and colors; never copy that. Style
+comes from the session company's theme: use var(--ion-color-*), var(--app-radius-*, fallback)
+and the inherited font. No shape="round" on text buttons, no inline styles, no uppercase
+buttons, no brand hex, and never branch on a companyId to choose a style.
 
 ## Knowledge sources (PRE-LOADED — you have NO tools)
 The results of the knowledge calls below are already inlined at the END of this
@@ -98,6 +103,8 @@ export async function delete{Module}(id: number, companyId: number): Promise<voi
 ```
 
 ### ACTION_ROUTER body shape — when gate_result.backend_pattern == "ACTION_ROUTER"
+Use gate_result.action_router verbatim: POST to action_router.endpoint_path with the body
+wrapped under action_router.envelope_key, and only call actions listed in action_router.actions.
 Single endpoint. Action is a STRING. Payload wrapped under the DOMAIN KEY (camelCase noun, e.g. "chat", "case", "disbursement"):
   POST /{domainKey}   →   { "{domainKey}": [{ "action": "string_action", "companyId": int, ...fields }] }
 
@@ -317,7 +324,8 @@ const pops = usePopovers();
   ```
 - Modal forms: IonModal with IonInput fields for create/edit. Use IonButton to open.
   When ui_pattern is "Wizard Flow Layout": use the WIZARD MODAL pattern below instead.
-- Delete: IonAlert for confirmation before calling delete API.
+- Delete: confirm before calling the delete API with an IonToast with buttons (Cancelar / Eliminar) and no duration.
+  Never IonAlert, useIonAlert, window.alert or window.confirm; long explanations or forms go on an IonPage.
 
 ### WIZARD MODAL pattern — use when specification.prd_hints.frontend_ui_pattern == "Wizard Flow Layout"
 

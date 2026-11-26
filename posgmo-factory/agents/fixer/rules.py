@@ -7,6 +7,8 @@ import json
 import re
 
 from google.adk.tools.tool_context import ToolContext
+from naming import pluralize
+from agents.database.output_into_fix import fix_output_into_scalar
 
 
 # ============================================================================
@@ -177,15 +179,29 @@ def _fix_updated_at_isnull(sql: str) -> tuple[str, list[str]]:
 def fix_database(db_artifacts: dict, gate_result: dict) -> tuple[dict, list[str]]:
     tier = gate_result.get("tier", "TIER_1_CATALOG")
     module = gate_result.get("_module", "")
-    plural = f"{module}s" if module else ""
+    plural = pluralize(module)
     tenant_independent = gate_result.get("tenant_model") == "TENANT_INDEPENDENT"
     all_fixes: list[str] = []
+
+    # ACTION_ROUTER emits create_table + sp_action_router: every fixer below
+    # targets the 3-SP CRUD shape (sp_all signature/filter, DATETIME2 -> DATETIME
+    # for non-IoT), and router tables use DATETIME2 by design. Rewriting the
+    # router with CRUD fixes would only corrupt it -- leave it to the reviewer.
+    if gate_result.get("backend_pattern") == "ACTION_ROUTER":
+        # The one shape-independent repair: OUTPUT ... INTO @scalar never compiles.
+        if db_artifacts.get("sp_action_router"):
+            db_artifacts["sp_action_router"], f = fix_output_into_scalar(db_artifacts["sp_action_router"])
+            all_fixes.extend(f)
+        return db_artifacts, all_fixes
 
     # `or ""`: a key present with JSON null (LLM output for an existing live
     # table, e.g. "create_table": null) must not crash re.sub -- Step 1
     # evidence: leadCapture-20260923-095805-2 TypeError took down the run.
     for key in ("sp_all", "sp_one", "sp_upsert", "create_table"):
         db_artifacts[key] = db_artifacts.get(key) or ""
+    for key in ("sp_all", "sp_one", "sp_upsert"):
+        db_artifacts[key], f = fix_output_into_scalar(db_artifacts[key])
+        all_fixes.extend(f)
     sp_all  = db_artifacts["sp_all"]
     sp_one  = db_artifacts["sp_one"]
     sp_ups  = db_artifacts["sp_upsert"]
@@ -316,7 +332,7 @@ def _fix_one_route_plural(code: str, module: str, plural: str) -> tuple[str, lis
 
 def fix_backend(backend_artifacts: dict, gate_result: dict) -> tuple[dict, list[str]]:
     module = gate_result.get("_module", "")
-    plural = f"{module}s" if module else ""
+    plural = pluralize(module)
     all_fixes: list[str] = []
 
     for key in ("module_file", "route_file"):
@@ -324,6 +340,19 @@ def fix_backend(backend_artifacts: dict, gate_result: dict) -> tuple[dict, list[
             backend_artifacts[key] = {"content": ""}
     module_content = backend_artifacts["module_file"].get("content") or ""
     route_content  = backend_artifacts["route_file"].get("content") or ""
+
+    # ACTION_ROUTER: file names come from the gate's contract (plural, like the
+    # hand-written fundingTransactions/paymentIntents). The LLM keeps writing the
+    # singular route file, and review_fixer only repairs frontend files, so the
+    # reviewer's auto_error looped 3 times (notificationAudience run 2026-11-20).
+    contract = gate_result.get("action_router") or {}
+    if gate_result.get("backend_pattern") == "ACTION_ROUTER" and contract:
+        for key in ("module_file", "route_file"):
+            want = contract.get(key)
+            have = backend_artifacts[key].get("path", "")
+            if want and have != want:
+                backend_artifacts[key]["path"] = want
+                all_fixes.append(f"{key} path {have or '(none)'} → {want} (gate contract)")
 
     # 1. Remove round() calls
     module_content, f1 = _fix_round_calls(module_content)
@@ -609,7 +638,7 @@ def run_all_fixers(tool_context: ToolContext) -> dict:
     report: dict[str, list[str]] = {}
 
     # Fixer 1 — Database
-    if db_artifacts and db_artifacts.get("sp_all"):
+    if db_artifacts and (db_artifacts.get("sp_all") or db_artifacts.get("sp_action_router")):
         db_artifacts, db_fixes = fix_database(db_artifacts, gate_result)
         report["database"] = db_fixes
         raw = json.dumps(db_artifacts)

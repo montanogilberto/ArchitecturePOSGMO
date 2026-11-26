@@ -108,6 +108,24 @@ Key tools: `get_frontend_patterns()`, `get_backend_patterns()`, `get_db_schema()
 - `fk_table` and `fk_column` must both be set or both omitted
 - `SpecificationJSON` enforces exact file naming conventions on output
 
+## Composition PRDs (`"kind": "composition"`)
+
+A route facade over existing modules: no table, no SP, no screen. Schema: `composition_schema.py`;
+stages: `agents/composition/` (separate from `root_agent`, whose stages all assume a table).
+
+```bash
+python run_composition.py prd.json --check   # gate only: no LLM, writes nothing
+python run_composition.py prd.json           # orchestrator.py routes here too
+```
+
+- **Gate** (pure Python): BLOCKED unless every module/function used by an *enabled* endpoint, and the
+  guard, exist in `BACKEND_REPO_PATH`, and no route collides. `enabled: false` endpoints answer 503.
+- **Generate -> review**, at most 3 times. The reviewer is AST-based and has no score: one violation fails
+  (undeclared import, SQL/DB access, missing guard or rate limit, body able to replace `actor`, logged
+  request data, exception text returned, tests importing `main`).
+- It cannot check business meaning: PRD `rules` and `acceptance` still need human review.
+- Output only to `local_export/<module>/`, only if the review passed. No DB, no GitHub, no `main.py` edit.
+
 ## PR Agent
 
 `agents/pr_agent.py` handles the final step:

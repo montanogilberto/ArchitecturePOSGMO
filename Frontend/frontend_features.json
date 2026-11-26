@@ -16,12 +16,28 @@
     "fileCount": 6
   },
   {
+    "area": "authentication",
+    "feature": "BusinessMenu",
+    "folder": "src/pages/authentication/BusinessMenu",
+    "pageShell": null,
+    "mvvm": true,
+    "fileCount": 7
+  },
+  {
+    "area": "authentication",
+    "feature": "ServiceFinder",
+    "folder": "src/pages/authentication/ServiceFinder",
+    "pageShell": null,
+    "mvvm": true,
+    "fileCount": 10
+  },
+  {
     "area": "clients",
     "feature": "ClientDashboardPOS",
     "folder": "src/pages/clients/ClientDashboardPOS",
     "pageShell": "src/pages/clients/ClientDashboardPOSPage.tsx",
     "mvvm": true,
-    "fileCount": 25
+    "fileCount": 28
   },
   {
     "area": "clients",
@@ -48,12 +64,20 @@
     "fileCount": 5
   },
   {
-    "area": "clients",
-    "feature": "RewardsDashboard",
-    "folder": "src/pages/clients/RewardsDashboard",
-    "pageShell": "src/pages/clients/RewardsDashboardPage.tsx",
+    "area": "dashboard",
+    "feature": "AnnualSummary",
+    "folder": "src/pages/dashboard/AnnualSummary",
+    "pageShell": "src/pages/dashboard/AnnualSummaryPage.tsx",
     "mvvm": true,
-    "fileCount": 13
+    "fileCount": 8
+  },
+  {
+    "area": "dashboard",
+    "feature": "MonthlySummary",
+    "folder": "src/pages/dashboard/MonthlySummary",
+    "pageShell": "src/pages/dashboard/MonthlySummaryPage.tsx",
+    "mvvm": true,
+    "fileCount": 6
   },
   {
     "area": "enrollment",
@@ -77,7 +101,7 @@
     "folder": "src/pages/finance/Accounting",
     "pageShell": "src/pages/finance/AccountingPage.tsx",
     "mvvm": true,
-    "fileCount": 13
+    "fileCount": 20
   },
   {
     "area": "finance",
@@ -225,6 +249,14 @@
   },
   {
     "area": "loans",
+    "feature": "LoanPayment",
+    "folder": "src/pages/loans/LoanPayment",
+    "pageShell": "src/pages/loans/LoanPaymentPage.tsx",
+    "mvvm": true,
+    "fileCount": 3
+  },
+  {
+    "area": "loans",
     "feature": "MyLoans",
     "folder": "src/pages/loans/MyLoans",
     "pageShell": "src/pages/loans/MyLoansPage.tsx",
@@ -238,6 +270,14 @@
     "pageShell": "src/pages/marketing/DemandMapPage.tsx",
     "mvvm": true,
     "fileCount": 4
+  },
+  {
+    "area": "messaging",
+    "feature": "NotificationAudience",
+    "folder": "src/pages/messaging/NotificationAudience",
+    "pageShell": "src/pages/messaging/NotificationAudiencePage.tsx",
+    "mvvm": true,
+    "fileCount": 3
   },
   {
     "area": "messaging",
@@ -304,11 +344,43 @@
     "fileCount": 6
   },
   {
+    "area": "pos",
+    "feature": "Reservations",
+    "folder": "src/pages/pos/Reservations",
+    "pageShell": "src/pages/pos/ReservationsPage.tsx",
+    "mvvm": true,
+    "fileCount": 6
+  },
+  {
     "area": "profile",
     "feature": "Profile",
     "folder": "src/pages/profile/Profile",
     "pageShell": "src/pages/profile/ProfilePage.tsx",
     "mvvm": true,
     "fileCount": 9
+  },
+  {
+    "area": "system",
+    "feature": "Agent",
+    "folder": "src/pages/system/Agent",
+    "pageShell": "src/pages/system/AgentPage.tsx",
+    "mvvm": true,
+    "fileCount": 5
+  },
+  {
+    "area": "system",
+    "feature": "AgentCompanySetting",
+    "folder": "src/pages/system/AgentCompanySetting",
+    "pageShell": "src/pages/system/AgentCompanySettingPage.tsx",
+    "mvvm": true,
+    "fileCount": 4
+  },
+  {
+    "area": "system",
+    "feature": "OperationalNotice",
+    "folder": "src/pages/system/OperationalNotice",
+    "pageShell": "src/pages/system/OperationalNoticePage.tsx",
+    "mvvm": true,
+    "fileCount": 11
   }
 ]

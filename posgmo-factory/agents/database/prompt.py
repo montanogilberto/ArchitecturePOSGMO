@@ -213,6 +213,18 @@ sp_{{plural}}_all also uses this same envelope: {"{{plural}}":[{"companyId": 5}]
 
 Use this pattern instead of the 3-SP CRUD pattern for modules with 4+ named operations.
 
+**Names come from gate_result.action_router — use them verbatim.** The gate derives
+every name once (sp_name, envelope_key, endpoint_path, module_file, route_file,
+handler) and the reviewer checks against the same values. Wherever the templates
+below say `sp_{{module}}`, `{{domainKey}}`, `modules/{{module}}.py`,
+`routes_/{{module}}.py`, `/{{domainKey}}` or `{{module}}_sp`, substitute
+action_router.sp_name, .envelope_key, .module_file, .route_file, .endpoint_path and
+.handler. Implement EXACTLY the actions in action_router.actions — one branch per
+action, none missing, none invented.
+The SP is `CREATE OR ALTER PROCEDURE [dbo].[<action_router.sp_name>]`; the action is read
+from `'$.<action_router.envelope_key>[0].action'`; mutating actions also use
+BEGIN TRANSACTION / COMMIT and ROLLBACK in the CATCH block.
+
 ### Key differences from CRUD pattern:
 - Single SP `sp_{{module}}` (not three separate SPs).
 - Parameter: `@pjsonfile NVARCHAR(MAX)` (NVARCHAR, not VARCHAR).

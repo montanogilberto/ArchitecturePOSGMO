@@ -1,0 +1,144 @@
+{
+  "module": "operationalNotice",
+  "description": "Operational notices of one company (avisos operativos): temporary, exceptional situations the business publishes from the POS so its AI agents answer correctly without anyone editing a prompt or writing code. Examples: closed today because there is no water and reopening tomorrow at the usual hours, opening late for maintenance, a special holiday schedule. A notice is usually created from a platform template (operationalNoticeTemplates: the admin picks 'Falta de agua', fills motivo / fecha de reapertura / horario and edits the final text); the row stores the final text, never placeholders, plus the templateId it came from. Each notice belongs to exactly one companyId (taken from the staff session) and optionally one branchId (NULL = every branch of that company); a notice of one company never reaches another. It applies on calendar days startDate..endDate in Hermosillo local time, optionally only between startTime and endTime. Lifecycle, all by the company's admin or manager: publish (insert), update the message, extend or shorten the window (update endDate), finalize early (status 'finalizado', e.g. the water came back), optionally followed by a 'Reanudación' notice. Once endDate has passed it stops applying by itself and the agents go back to the regular businessInfo / reservationHours data. A notice of type 'cierre' means the business is closed in that window and, when blocksReservations is 1, no reservation may be booked inside it. customerMessage is the text the agent relays to customers; the agent must not invent a reopening date the message does not state. Who published, changed or finalized each notice is kept with log_audit per field (no separate history table). Read by LoanAgents_SmartLoans through the backend with X-Worker-Key and injected into the WhatsApp/voice agents' context on every turn, with priority over the regular schedule.",
+  "fields": [
+    {
+      "name": "templateId",
+      "type": "integer",
+      "required": false,
+      "description": "operationalNoticeTemplateId this notice was created from; NULL = written from scratch. Plain INT validated by the SP (no FK, so this table does not depend on the template table at generation time); informational only."
+    },
+    {
+      "name": "branchId",
+      "type": "integer",
+      "required": false,
+      "description": "Branch the notice applies to; NULL = every branch of the company. Plain INT, validated against the company's branches by the SP."
+    },
+    {
+      "name": "title",
+      "type": "string",
+      "required": true,
+      "max_length": 120,
+      "description": "Short internal name shown in the POS list, e.g. 'Cierre por falta de agua'."
+    },
+    {
+      "name": "noticeType",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "One of: 'cierre' (closed in the window), 'horario_especial' (open with different hours; the hours are stated in customerMessage), 'aviso' (informational, the business stays open)."
+    },
+    {
+      "name": "customerMessage",
+      "type": "string",
+      "required": true,
+      "max_length": 1000,
+      "description": "What the agent tells customers, in Spanish (es-MX), max 1000 chars, e.g. 'Hoy permanecemos cerrados por falta de suministro de agua. Reanudamos mañana en nuestro horario habitual.' Never secrets or customer data."
+    },
+    {
+      "name": "startDate",
+      "type": "date",
+      "required": true,
+      "description": "First calendar day the notice applies, Hermosillo local date (YYYY-MM-DD)."
+    },
+    {
+      "name": "endDate",
+      "type": "date",
+      "required": true,
+      "description": "Last calendar day the notice applies (inclusive), Hermosillo local date. Must be >= startDate. Same day as startDate for a one-day closure."
+    },
+    {
+      "name": "startTime",
+      "type": "string",
+      "required": false,
+      "max_length": 5,
+      "description": "Optional 'HH:MM' (24 h, Hermosillo) from which the notice applies on each day of the range; NULL = from the start of the day."
+    },
+    {
+      "name": "endTime",
+      "type": "string",
+      "required": false,
+      "max_length": 5,
+      "description": "Optional 'HH:MM' (24 h, Hermosillo) until which the notice applies on each day; NULL = until the end of the day. Must be > startTime when both are set."
+    },
+    {
+      "name": "blocksReservations",
+      "type": "boolean",
+      "required": true,
+      "description": "1 = no reservation may be booked inside the window (default 1 for 'cierre', 0 otherwise). Enforced by the reservation flow, not only by the prompt."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "'activo' or 'finalizado' (ended early by the company). Whether an active notice is vigente/programado/vencido is derived from the dates at read time, never stored."
+    },
+    {
+      "name": "updatedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Staff user who last created/edited/cancelled it; set by the route from the access token's sub, never from the body. Plain INT, no FK (dbo.users has no PK)."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the route from the authenticated session (only a SmartLoans admin, companyId 1008, may target another company)."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": true,
+  "has_detail_view": false,
+  "database": {
+    "tables": [
+      "dbo.operationalNotices"
+    ],
+    "storedProcedures": [
+      "dbo.sp_operationalNotices",
+      "dbo.sp_operationalNotices_all",
+      "dbo.sp_operationalNotices_active"
+    ],
+    "hints": [
+      "operationalNoticeId INT IDENTITY PK; companyId INT NOT NULL FK -> dbo.companies(companyId); templateId INT NULL; branchId INT NULL; title nvarchar(120) NOT NULL; noticeType nvarchar(20) NOT NULL CHECK IN ('cierre','horario_especial','aviso'); customerMessage nvarchar(1000) NOT NULL; startDate DATE NOT NULL; endDate DATE NOT NULL; CHECK (endDate >= startDate); startTime/endTime TIME(0) NULL, CHECK (startTime IS NULL OR endTime IS NULL OR endTime > startTime); blocksReservations BIT NOT NULL DEFAULT 0; status nvarchar(20) NOT NULL DEFAULT 'activo' CHECK IN ('activo','finalizado'); updatedByUserId INT NULL; created_At/updated_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(). Index (companyId, status, endDate).",
+      "Status lookup: the two status values live in the CHECK constraint (no operationalNotice_status table) so the gate has no missing FK target.",
+      "Today in Hermosillo = CAST(SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'US Mountain Standard Time' AS DATE) (Sonora has no DST). Never GETDATE().",
+      "sp_operationalNotices: action 1 insert, 2 update (only keys sent; companyId never changes; a row of another companyId is 'not found'), 3 finalize (status = 'finalizado'; no DELETE). Returns one row (value = operationalNoticeId, msg, error). Validates endDate >= startDate, endTime > startTime, branchId belongs to companyId, and refuses an endDate already in the past on insert.",
+      "sp_operationalNotices_all: by companyId (+ optional status, includePast BIT default 0); returns rows ordered by startDate DESC with a derived field state = 'vigente' | 'programado' | 'vencido' | 'finalizado' computed from today in Hermosillo. FOR JSON PATH.",
+      "sp_operationalNotices_active: by companyId + optional branchId (+ optional daysAhead INT default 7): status 'activo' AND endDate >= today AND startDate <= today + daysAhead AND (branchId IS NULL OR branchId = @branchId). Includes derived appliesToday BIT. This is what the agents read; returns [] when there are none (the agent then uses the regular schedule). FOR JSON PATH.",
+      "templateId, when sent, must exist in dbo.operationalNoticeTemplates (any status); otherwise the SP answers error 'Plantilla no encontrada'. Guard with IF OBJECT_ID('dbo.operationalNoticeTemplates','U') IS NOT NULL so the SP compiles before that table exists."
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/operationalNotices",
+        "method": "POST",
+        "description": "Publish / update (message, extend or shorten dates) / finalize (action 1/2/3). Guard: access token with role admin or manager for the body's companyId (or SmartLoans admin, companyId 1008); no worker key. updatedByUserId from token sub. log_audit per changed field (old -> new)."
+      },
+      {
+        "path": "/all_operationalNotices",
+        "method": "POST",
+        "description": "POS list for one company. Guard: staff session of that companyId (admin, manager, employee), or SmartLoans admin."
+      },
+      {
+        "path": "/active_operationalNotices",
+        "method": "POST",
+        "description": "Notices that apply today or within the next daysAhead days, for companyId (+ branchId). Guard: X-Worker-Key (LoanAgents_SmartLoans, same key as /one_agentCompanySettings) or staff session of that companyId."
+      }
+    ]
+  },
+  "frontend": {
+    "pageRoute": "/operational-notices",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "area 'system', menu label 'Avisos operativos' in section 'Catálogo' next to Agente WhatsApp (register uiFeature 'operationalNotices' for admin + manager). List of this company's notices grouped Vigentes / Programados / Vencidos y finalizados (the last group collapsed), each card with title, a StatusBadge from an OPERATIONAL_NOTICE_STATE map in statusMaps.ts, noticeType chip, the date range with mxDate (and hours if set) and the first lines of customerMessage; card actions: Editar mensaje, Extender (change endDate), Finalizar ahora (IonAlert confirm, then offers to publish a 'Reanudación' notice). FAB 'Nuevo aviso' opens a 3-step modal. PASO 1 · Plantilla: grid of active templates from /all_operationalNoticeTemplates (icon, name, description) plus 'Desde cero'. PASO 2 · Personalizar: one input per template variable (motivo, fecha_reapertura as IonDatetime formatted 'miércoles 19 de noviembre' with Hoy/Mañana shortcuts, horario defaulting to 'nuestro horario habitual', servicio_afectado); nombre_empresa auto-filled from the session; startDate/endDate (default today..today, Hermosillo via toHermosillo), optional hours toggle, blocksReservations toggle (default from template), branch select only when the company has several branches. PASO 3 · Vista previa: the filled message in an editable IonTextarea (max 1000, counter) under 'Así lo dirá el agente', then Publicar. Placeholders are replaced in the POS; an unfilled {placeholder} blocks Publicar. A 'Plantillas' segment is visible only to the platform admin (companyId 1008, role admin) to create/edit/retire templates. companyId/userId from useUser(); the backend takes the company from the token. Saves: IonSpinner inside the button + disabled, toast via useToast, notifyDataChanged('operationalNotices'). useIonViewWillEnter(load) + onDataChanged(load); first load shows a centered spinner + text. All HTTP in src/api/operationalNoticeApi.ts and src/api/operationalNoticeTemplateApi.ts. es-MX copy, Ionic only, no inline styles.",
+    "components": []
+  }
+}

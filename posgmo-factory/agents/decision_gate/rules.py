@@ -22,6 +22,7 @@ from google.adk.agents.invocation_context import InvocationContext
 from google.adk.events import Event
 
 from decision_registry import get_decisions_for_module, get_decision_for_topic, get_effective_constraints
+from naming import pluralize
 
 
 # ---------------------------------------------------------------------------
@@ -248,6 +249,37 @@ def _classify_tier(spec: dict, schema_analysis: dict) -> tuple[str, str]:
     return "TIER_1_CATALOG", "No financial amounts, no line-items, no hardware signals — simple master data."
 
 
+def _action_router_contract(prd_raw: dict, module: str) -> dict | None:
+    """The ACTION_ROUTER name contract, or None for a CRUD-shaped module.
+
+    A PRD opts in by declaring `actions` on a backend endpoint (state-machine
+    modules: declare/confirm/reject, ...). Read from prd_raw, NOT the
+    architect's LLM-written spec, so the decision can't be lost in rewriting.
+
+    Every name is derived here ONCE from naming.pluralize and published in
+    gate_result.action_router: the database, backend and frontend agents use it
+    verbatim and the reviewer checks against it, so generator and reviewer
+    can't disagree (loanPayment run 2026-11-20: SP sp_loanPayments, module
+    loanPayment.py and route /loanPayment from the same run). Names mirror the
+    hand-authored fundingTransactions/paymentIntents modules: plural everywhere.
+    """
+    endpoints = ((prd_raw or {}).get("backend") or {}).get("endpoints") or []
+    routed = [ep for ep in endpoints if ep.get("actions")]
+    if not routed or not module:
+        return None
+    plural = pluralize(module)
+    ep = routed[0]
+    return {
+        "sp_name": f"sp_{plural}",
+        "envelope_key": plural,
+        "endpoint_path": ep.get("path") or f"/{plural}",
+        "module_file": f"modules/{plural}.py",
+        "route_file": f"routes_/{plural}.py",
+        "handler": f"{plural}_sp",
+        "actions": list(ep["actions"]),
+    }
+
+
 def _classify_backend_pattern(spec: dict) -> tuple[str, list[dict]]:
     """
     Returns (backend_pattern, connector_endpoints[]).
@@ -257,7 +289,7 @@ def _classify_backend_pattern(spec: dict) -> tuple[str, list[dict]]:
     endpoints = prd_hints.get("backend_endpoints", [])
     module = spec.get("module", "module")
     columns = spec.get("db", {}).get("columns", [])
-    plural = f"{module}s"
+    plural = pluralize(module)
 
     connectors = []
     for ep in endpoints:
@@ -317,15 +349,25 @@ def _build_mandatory_constraints(tier: str, backend_pattern: str, connector_endp
     same discipline as every other decision-gate change this session.
     """
     tenant_constraints = tenant_constraints or {}
+    router = backend_pattern == "ACTION_ROUTER"
     db_rules = []
     backend_rules = [
-        "all_{plural}_sp(json_file: dict) must pass json_file to sp_all via @pjsonfile (never zero-arg).",
         "Never use round() on any value returned from the database.",
     ]
+    if router:
+        backend_rules.insert(0, "Use gate_result.action_router names verbatim (module_file, route_file, "
+                                "handler, endpoint_path, envelope_key, sp_name) — one async POST route, "
+                                "no /all_ or /one_ endpoints, no docs_description files.")
+    else:
+        backend_rules.insert(0, "all_{plural}_sp(json_file: dict) must pass json_file to sp_all via @pjsonfile (never zero-arg).")
 
     if tenant_model in ("TENANT_SCOPED", "TENANT_DERIVED"):
         db_rules.append("companyId INT NOT NULL must be present in CREATE TABLE.")
-        db_rules.append("sp_all MUST accept @pjsonfile and filter WHERE companyId = @companyId.")
+        if router:
+            db_rules.append("The router SP reads @companyId from @pjsonfile and every read/write action "
+                            "filters WHERE companyId = @companyId.")
+        else:
+            db_rules.append("sp_all MUST accept @pjsonfile and filter WHERE companyId = @companyId.")
     elif tenant_model == "TENANT_INDEPENDENT":
         db_rules.append(
             "companyId is NOT applicable to this module (explicit tenant_model decision) -- "
@@ -340,6 +382,10 @@ def _build_mandatory_constraints(tier: str, backend_pattern: str, connector_endp
         "Every nullable column in SELECT must be wrapped with ISNULL(col, default).",
         "SP mutations must be wrapped in BEGIN TRY / BEGIN TRANSACTION / COMMIT / END TRY BEGIN CATCH ROLLBACK END CATCH.",
     ]
+    if router:
+        db_rules.append("Single SP gate_result.action_router.sp_name dispatching on a STRING @action read with "
+                        "JSON_VALUE(@pjsonfile, '$.<envelope_key>[0].action'), one IF/ELSE IF block per entry "
+                        "in gate_result.action_router.actions and no others; never the action=1/2/3 CRUD scaffold.")
     frontend_rules = [
         "UTC-7 offset (toHermosillo) must be applied to every date field displayed.",
         "IVA = 0 always. Never compute tax.",
@@ -571,6 +617,9 @@ def compute_gate_result(state: dict) -> dict:
 
     tier, tier_reason = _classify_tier(spec, schema)
     backend_pattern, connector_endpoints = _classify_backend_pattern(spec)
+    action_router = _action_router_contract(_safe_load(state.get("prd_raw", "")), module)
+    if action_router:
+        backend_pattern, connector_endpoints = "ACTION_ROUTER", []
     columns = spec.get("db", {}).get("columns", [])
     mandatory_constraints = _build_mandatory_constraints(
         tier, backend_pattern, connector_endpoints, tenant_model, tenant_constraints
@@ -610,6 +659,7 @@ def compute_gate_result(state: dict) -> dict:
         "tier_reason": tier_reason,
         "backend_pattern": backend_pattern,
         "connector_endpoints": connector_endpoints,
+        "action_router": action_router,
         "mandatory_constraints": mandatory_constraints,
         "soft_delete_parents": soft_delete_parents,
         "index_recommendations": index_recommendations,

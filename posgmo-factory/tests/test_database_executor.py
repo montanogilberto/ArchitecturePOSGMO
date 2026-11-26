@@ -20,18 +20,40 @@ def test_empty_database_artifacts_returns_empty():
 
 
 def test_non_crud_shape_is_left_untouched_no_execution_attempted():
-    """ACTION_ROUTER/BUSINESS_LOGIC/BLOB_UPLOAD artifacts don't have all four
-    required keys -- execute_sql_on_server only knows the CRUD shape, so
-    these must pass through unexecuted rather than crash or guess."""
-    action_router_artifact = {
+    """BUSINESS_LOGIC/BLOB_UPLOAD artifacts aren't a shape the executor knows
+    -- they must pass through unexecuted rather than crash or guess."""
+    business_logic_artifact = {
         "create_table": "CREATE TABLE ...",
-        "sp_action_router": "CREATE PROCEDURE sp_module ...",
+        "sp_data": "CREATE PROCEDURE sp_module_data ...",
+        "sp_persist": "CREATE PROCEDURE sp_modules ...",
     }
     with patch("agents.database_executor.rules.execute_sql_on_server") as mock_exec:
-        result = merge_execution_result({"database_artifacts": json.dumps(action_router_artifact)})
+        result = merge_execution_result({"database_artifacts": json.dumps(business_logic_artifact)})
         mock_exec.assert_not_called()
-    assert result == action_router_artifact
+    assert result == business_logic_artifact
     assert "execution" not in result
+
+
+def test_action_router_shape_executes_table_then_router_sp(monkeypatch):
+    """ACTION_ROUTER (create_table + sp_action_router) is executed: the router
+    SP takes the sp_upsert slot and the unused CRUD slots are empty."""
+    monkeypatch.delenv("FACTORY_SKIP_DB_EXECUTION", raising=False)
+    artifact = {"create_table": "CREATE TABLE dbo.loanPayments (x INT);",
+                "sp_action_router": "CREATE OR ALTER PROCEDURE dbo.sp_loanPayments AS SELECT 1"}
+    with patch("agents.database_executor.rules.execute_sql_on_server",
+               return_value={"success": True, "details": []}) as mock_exec:
+        result = merge_execution_result({"database_artifacts": json.dumps(artifact)})
+        mock_exec.assert_called_once_with(artifact["create_table"], artifact["sp_action_router"], "", "")
+    assert result["execution"] == {"success": True, "details": []}
+
+
+def test_action_router_shape_respects_skip_flag(monkeypatch):
+    monkeypatch.setenv("FACTORY_SKIP_DB_EXECUTION", "1")
+    artifact = {"create_table": "CREATE TABLE t (x INT);", "sp_action_router": "CREATE PROCEDURE p AS SELECT 1"}
+    with patch("agents.database_executor.rules.execute_sql_on_server") as mock_exec:
+        result = merge_execution_result({"database_artifacts": json.dumps(artifact)})
+        mock_exec.assert_not_called()
+    assert result["execution"]["skipped"] is True
 
 
 def test_crud_shape_executes_and_merges_result():

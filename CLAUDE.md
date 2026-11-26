@@ -116,6 +116,19 @@ Route guard uses roles: `Admin`, `Manager`, `Cashier`. Public routes: `/login` o
 3. **Spinner on every async action** — button-level `IonSpinner` + disabled while awaiting (reference: LoanChatPage, LoanPaymentPage).
 4. **Refetch on view re-enter** — Ionic keeps pages mounted; data pages must reload in `useIonViewWillEnter`, not only on mount.
 5. **`APP_ENV` flag** (`src/utils/appEnv.ts`) — dev builds show a DEV badge in the Header and register devices with `appEnv` for `env_*` Hub tags.
+6. **Visual standard by `companyId`** — colors, button shape, radii and font are data per company in `Frontend/company_visual_standards.json` (MCP `get_visual_standard`), never fixed in a page:
+   - Pages use theme tokens only (`var(--ion-color-*)`, `var(--app-radius-*, fallback)`, `--ion-font-family`). No literal brand hex/radius/font, no `shape="round"` on text buttons, no styling `if` on a companyId.
+   - Common principles: one button shape per company, semantic colors keep one meaning and carry a label, contrast ≥ 4.5:1, no uppercase buttons.
+   - No approved entry for a companyId → neutral defaults; never borrow another company's brand.
+   - Runtime storage is module `companyBranding` (`posgmo-factory/tests/prd_companyBranding.json`) — PRD written, not built.
+   - Overrides patterns copied from older pages; the reviewer warns on violations (`agents/reviewer/visual_standard.py`).
+7. **No alert dialogs** — never `IonAlert`, `useIonAlert`, `window.alert` or `window.confirm` in new or changed UI:
+   - Result, error or short message → `IonToast` (`useToast`).
+   - Short confirmation (exit, delete) → `IonToast` with `buttons` and no `duration` (it stays until answered); the confirm button starts the action once, and the trigger shows a spinner while it runs (rule 3).
+   - Explanation, form, or a decision with several facts (money, KYC, contracts) → its own `IonPage` (or a notice on the page where it happens).
+   - Toasts are styled by meaning, never plain grey: pass `color` (`success`/`danger`/`warning`, `light` for confirmations); the look (tinted card, colored edge, icon, solid action button) lives in one global file (reference: smartloans `src/theme/toast.css`), with no `ion-toast` rules in page CSS.
+   - Toasts must move to catch attention: one slow slide-in with a small bounce (~1.2 s), set once for the app via `setupIonicReact({ toastEnter })` (reference: smartloans `src/utils/toastEnterAnimation.ts`); never per page, and a plain fade under `prefers-reduced-motion`.
+   - Existing alerts migrate when their screen is touched.
 
 ## Business Domains
 

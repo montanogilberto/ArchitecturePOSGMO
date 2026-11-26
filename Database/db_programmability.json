@@ -1,5 +1,15 @@
 [
   {
+    "name": "tr_customerCreditPolicyVersions_immutable",
+    "kind": "trigger",
+    "table": "customerCreditPolicyVersions",
+    "disabled": false,
+    "events": [
+      "DELETE",
+      "UPDATE"
+    ]
+  },
+  {
     "name": "trg_expenseDetails_inventory",
     "kind": "trigger",
     "table": "expenseDetails",
@@ -68,7 +78,22 @@
     "type": "SQL_INLINE_TABLE_VALUED_FUNCTION"
   },
   {
+    "name": "fn_notificationAudienceUsers",
+    "kind": "function",
+    "type": "SQL_INLINE_TABLE_VALUED_FUNCTION"
+  },
+  {
+    "name": "fn_notificationPrestamosOnly",
+    "kind": "function",
+    "type": "SQL_INLINE_TABLE_VALUED_FUNCTION"
+  },
+  {
     "name": "fn_posRewardStampStatus",
+    "kind": "function",
+    "type": "SQL_INLINE_TABLE_VALUED_FUNCTION"
+  },
+  {
+    "name": "fn_posRewardStampVariants",
     "kind": "function",
     "type": "SQL_INLINE_TABLE_VALUED_FUNCTION"
   },

@@ -1836,5 +1836,118 @@
     "type": "payments",
     "reusable": false,
     "source": "knowledge_sync"
+  },
+  {
+    "componentName": "ClientNameLink",
+    "filePath": "src/components/messaging/ClientNameLink.tsx",
+    "folder": "messaging",
+    "props": [
+      {
+        "name": "name",
+        "type": "string; clientId?: number | null }",
+        "required": true
+      }
+    ],
+    "type": "messaging",
+    "reusable": false,
+    "source": "knowledge_sync"
+  },
+  {
+    "componentName": "DeliveryTick",
+    "filePath": "src/components/messaging/DeliveryTick.tsx",
+    "folder": "messaging",
+    "props": [],
+    "type": "messaging",
+    "reusable": false,
+    "source": "knowledge_sync"
+  },
+  {
+    "componentName": "PinInput",
+    "filePath": "src/components/ui/PinInput.tsx",
+    "folder": "ui",
+    "props": [
+      {
+        "name": "value",
+        "type": "string",
+        "required": true
+      },
+      {
+        "name": "onChange",
+        "type": "(value: string) => void",
+        "required": true
+      },
+      {
+        "name": "onComplete",
+        "type": "(value: string) => void",
+        "required": false
+      },
+      {
+        "name": "onEnter",
+        "type": "() => void",
+        "required": false
+      },
+      {
+        "name": "length",
+        "type": "number",
+        "required": false
+      },
+      {
+        "name": "disabled",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "name": "autoFocus",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "name": "autocomplete",
+        "type": "'one-time-code' | 'new-password' | 'current-password' | 'off'",
+        "required": false
+      },
+      {
+        "name": "ariaLabel",
+        "type": "string",
+        "required": false
+      }
+    ],
+    "type": "ui",
+    "reusable": true,
+    "source": "knowledge_sync"
+  },
+  {
+    "componentName": "MenuSectionDivider",
+    "filePath": "src/components/layout/MenuSectionDivider.tsx",
+    "folder": "layout",
+    "props": [],
+    "type": "layout",
+    "reusable": false,
+    "source": "knowledge_sync"
+  },
+  {
+    "componentName": "MonthPicker",
+    "filePath": "src/components/ui/MonthPicker.tsx",
+    "folder": "ui",
+    "props": [
+      {
+        "name": "value",
+        "type": "MonthPeriod",
+        "required": true
+      },
+      {
+        "name": "onChange",
+        "type": "(period: MonthPeriod) => void",
+        "required": true
+      },
+      {
+        "name": "disabled",
+        "type": "boolean",
+        "required": false
+      }
+    ],
+    "type": "ui",
+    "reusable": true,
+    "source": "knowledge_sync"
   }
 ]

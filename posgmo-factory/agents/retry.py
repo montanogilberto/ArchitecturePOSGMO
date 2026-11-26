@@ -87,7 +87,16 @@ def describe_unusable(raw) -> str:
         json.loads(body)
         return "JSON is not an object"
     except json.JSONDecodeError as e:
-        return f"invalid JSON: {e.msg} at char {e.pos} of {len(body)}; starts {body[:60]!r}"
+        first = f"invalid JSON: {e.msg} at char {e.pos} of {len(body)}; starts {body[:60]!r}"
+    # normalize_json_text already re-encodes raw control characters, so when
+    # the output is still unusable the REAL cause is whatever strict=False
+    # trips on next -- report it, with context, or the retry stays undiagnosable.
+    try:
+        json.loads(body, strict=False)
+        return first
+    except json.JSONDecodeError as e2:
+        around = body[max(0, e2.pos - 80):e2.pos + 40]
+        return f"{first}; after control-char repair: {e2.msg} at char {e2.pos}, near {around!r}"
 
 
 def _attempt_context(ctx, agent_name: str, attempt: int):

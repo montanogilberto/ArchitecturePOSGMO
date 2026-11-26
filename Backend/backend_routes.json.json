@@ -5234,6 +5234,440 @@
         "status_locationHosts"
       ],
       "source": "knowledge_sync"
+    },
+    {
+      "path": "/agents",
+      "file": "routes_/agent.py",
+      "tags": [
+        "agent"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "agents"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/all_agents",
+      "file": "routes_/agent.py",
+      "tags": [
+        "agent"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "all_agents"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/one_agents",
+      "file": "routes_/agent.py",
+      "tags": [
+        "agent"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "one_agents"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/agentCompanySettings",
+      "file": "routes_/agentCompanySetting.py",
+      "tags": [
+        "agentCompanySetting"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "agentCompanySettings"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/all_agentCompanySettings",
+      "file": "routes_/agentCompanySetting.py",
+      "tags": [
+        "agentCompanySetting"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "all_agentCompanySettings"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/one_agentCompanySettings",
+      "file": "routes_/agentCompanySetting.py",
+      "tags": [
+        "agentCompanySetting"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "one_agentCompanySettings"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/active_operationalNotices",
+      "file": "routes_/operationalNotice.py",
+      "tags": [
+        "operationalNotice"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "active_operationalNotices"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/all_operationalNoticeTemplates",
+      "file": "routes_/operationalNoticeTemplate.py",
+      "tags": [
+        "operationalNoticeTemplate"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "all_operationalNoticeTemplates"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/all_operationalNotices",
+      "file": "routes_/operationalNotice.py",
+      "tags": [
+        "operationalNotice"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "all_operationalNotices"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/comprobante/{token}",
+      "file": "routes_/loanTickets.py",
+      "tags": [
+        "loanTickets"
+      ],
+      "methods": [
+        "GET"
+      ],
+      "handlers": [
+        "open_loan_ticket"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/operationalNoticeTemplates",
+      "file": "routes_/operationalNoticeTemplate.py",
+      "tags": [
+        "operationalNoticeTemplate"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "operationalNoticeTemplates"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/operationalNotices",
+      "file": "routes_/operationalNotice.py",
+      "tags": [
+        "operationalNotice"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "operationalNotices"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/addresses",
+      "file": "routes_/address.py",
+      "tags": [
+        "address"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "addresses"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/addresses/client",
+      "file": "routes_/address.py",
+      "tags": [
+        "address"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "addresses_client"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/addresses/one",
+      "file": "routes_/address.py",
+      "tags": [
+        "address"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "addresses_one"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/all_platformFees",
+      "file": "routes_/platformFees.py",
+      "tags": [
+        "Platform Fees"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "all_platform_fees"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/one_platformFees",
+      "file": "routes_/platformFees.py",
+      "tags": [
+        "Platform Fees"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "one_platform_fee"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/platformFees/by-loan",
+      "file": "routes_/platformFees.py",
+      "tags": [
+        "Platform Fees"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "fee_by_loan"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/platformFees/card/setup-intent",
+      "file": "routes_/platformFees.py",
+      "tags": [
+        "Platform Fees"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "fee_card_setup_intent"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/platformFees/client-secret",
+      "file": "routes_/platformFees.py",
+      "tags": [
+        "Platform Fees"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "fee_client_secret"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/platformFees/retry",
+      "file": "routes_/platformFees.py",
+      "tags": [
+        "Platform Fees"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "fee_retry"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/loanPayments",
+      "file": "routes_/loanPayments.py",
+      "tags": [
+        "loanPayments"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "loanPayments"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/automated-payments/post-term-interest",
+      "file": "routes_/automatedPayments.py",
+      "tags": [
+        "Automated Payments"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "post_term_interest"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/automated-payments/post-term-interest/accrue",
+      "file": "routes_/automatedPayments.py",
+      "tags": [
+        "Automated Payments"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "post_term_interest_accrue"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/notificationAudiences",
+      "file": "routes_/notificationAudience.py",
+      "tags": [
+        "notificationAudience"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "notificationAudiences"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customerCreditPolicyVersions",
+      "file": "routes_/customerCreditPolicyVersions.py",
+      "tags": [
+        "customerCreditPolicyVersions"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customerCreditPolicyVersions"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customerCreditPolicys",
+      "file": "routes_/customerCreditPolicys.py",
+      "tags": [
+        "customerCreditPolicys"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customerCreditPolicys"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customerVerificationEvidences",
+      "file": "routes_/customerVerificationEvidences.py",
+      "tags": [
+        "customerVerificationEvidences"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customerVerificationEvidences"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customerVerificationItems",
+      "file": "routes_/customerVerificationItems.py",
+      "tags": [
+        "customerVerificationItems"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customerVerificationItems"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customerProofDocuments",
+      "file": "routes_/customerProofDocuments.py",
+      "tags": [
+        "customerProofDocuments"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customerProofDocuments"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customerProfileHistorys",
+      "file": "routes_/customerProfileHistorys.py",
+      "tags": [
+        "customerProfileHistorys"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customerProfileHistorys"
+      ],
+      "source": "knowledge_sync"
     }
   ]
 }

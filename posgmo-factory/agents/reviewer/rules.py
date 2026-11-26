@@ -11,6 +11,9 @@ from typing import Literal, Optional
 from google.adk.tools.tool_context import ToolContext
 
 from agents.reviewer.raw_sql import find_raw_sql
+from agents.reviewer import visual_standard
+from naming import pluralize
+from agents.ui_scope import is_frontend_skipped
 
 
 # ============================================================================
@@ -41,7 +44,7 @@ def _check_database(db: dict, spec: dict, gate: dict) -> list[Issue]:
     issues: list[Issue] = []
     tier   = gate.get("tier", "TIER_1_CATALOG")
     module = spec.get("module", "")
-    plural = f"{module}s"
+    plural = pluralize(module)
 
     create = db.get("create_table", "")
     sp_ups = db.get("sp_upsert", "")
@@ -120,8 +123,13 @@ def _check_database(db: dict, spec: dict, gate: dict) -> list[Issue]:
         if re.search(rf'\b{bad}\b', create):
             E(f"Forbidden audit field name '{bad}' — use created_At / updated_at", auto=True)
 
-    # DATETIME2 rule
-    if tier == "TIER_4_IOT":
+    router = gate.get("backend_pattern") == "ACTION_ROUTER"
+
+    # DATETIME2 rule (ACTION_ROUTER tables use DATETIME2 by design — see the
+    # database prompt's ACTION_ROUTER section and sp_fundingTransactions)
+    if router:
+        pass
+    elif tier == "TIER_4_IOT":
         if not re.search(r'\bDATETIME2\b', create, re.IGNORECASE):
             E("TIER_4_IOT requires DATETIME2(3) for timestamp columns")
     else:
@@ -138,6 +146,12 @@ def _check_database(db: dict, spec: dict, gate: dict) -> list[Issue]:
         for col_name, prec, scale in monetary_cols:
             if int(scale) != 2:
                 E(f"Monetary column '{col_name}' is DECIMAL({prec},{scale}) — must be DECIMAL(10,2)", auto=True)
+
+    # ACTION_ROUTER: one string-dispatch SP instead of the 3-SP CRUD shape --
+    # none of the sp_upsert/sp_all/sp_one checks below apply to it.
+    if router:
+        issues.extend(_check_action_router_sql(db, gate, tenant_independent))
+        return issues
 
     # ── SP naming ─────────────────────────────────────────────────────────
     for sp_body, sp_label in [(sp_ups, "sp_upsert"), (sp_all, "sp_all"), (sp_one, "sp_one")]:
@@ -220,7 +234,7 @@ def _check_database(db: dict, spec: dict, gate: dict) -> list[Issue]:
 def _check_backend(be: dict, spec: dict, gate: dict) -> list[Issue]:
     issues: list[Issue] = []
     module  = spec.get("module", "")
-    plural  = f"{module}s"
+    plural  = pluralize(module)
     pattern = gate.get("backend_pattern", "CRUD_ONLY")
     connectors = gate.get("connector_endpoints") or []
 
@@ -237,6 +251,10 @@ def _check_backend(be: dict, spec: dict, gate: dict) -> list[Issue]:
 
     def W(file: str, msg: str):
         issues.append(Issue("backend", file, "warning", msg))
+
+    if pattern == "ACTION_ROUTER":
+        issues.extend(_check_action_router_backend(be, gate))
+        return issues
 
     # ── File paths ────────────────────────────────────────────────────────
     expected_mod = f"modules/{plural}.py"
@@ -361,6 +379,119 @@ def _check_backend(be: dict, spec: dict, gate: dict) -> list[Issue]:
                 E(rt_path, f"Missing connector route for {path!r} (or camelCase equivalent)", auto=True)
     return issues
 
+
+
+# ============================================================================
+# ACTION_ROUTER checks (state-machine modules: one SP, one route, string action)
+# ============================================================================
+# Every expected name comes from gate_result.action_router (decision gate), the
+# same contract the generators were told to use verbatim -- never re-derived here.
+
+def _check_action_router_sql(db: dict, gate: dict, tenant_independent: bool) -> list[Issue]:
+    issues: list[Issue] = []
+    contract = gate.get("action_router") or {}
+    sp = db.get("sp_action_router") or ""
+
+    def E(msg: str, auto=False):
+        issues.append(Issue("database", "sp_action_router", "auto_error" if auto else "error", msg))
+
+    if not contract:
+        E("backend_pattern is ACTION_ROUTER but gate_result.action_router is missing", auto=True)
+        return issues
+    if not sp.strip():
+        E("sp_action_router missing -- ACTION_ROUTER modules emit one router SP, not sp_upsert/sp_all/sp_one", auto=True)
+        return issues
+
+    sp_name, key = contract["sp_name"], contract["envelope_key"]
+    if not re.search(rf'CREATE\s+(?:OR\s+ALTER\s+)?PROC(?:EDURE)?\s+(?:\[?dbo\]?\.)?\[?{re.escape(sp_name)}\]?(?=[\s(])',
+                     sp, re.IGNORECASE):
+        E(f"Router SP must be named [dbo].[{sp_name}]", auto=True)
+    if not re.search(r'@pjsonfile\s+NVARCHAR\s*\(\s*MAX\s*\)', sp, re.IGNORECASE):
+        E("Router SP parameter must be @pjsonfile NVARCHAR(MAX)")
+    if not re.search(rf"JSON_VALUE\s*\(\s*@pjsonfile\s*,\s*'\$\.{re.escape(key)}\[0\]\.action'\s*\)", sp, re.IGNORECASE):
+        E(f"@action must be read with JSON_VALUE(@pjsonfile, '$.{key}[0].action')", auto=True)
+    if re.search(r'TRY_CONVERT\s*\(\s*INT\s*,[^)]*action', sp, re.IGNORECASE):
+        E("Router SP uses the integer action=1/2/3 CRUD scaffold -- actions must be strings", auto=True)
+
+    declared = set(re.findall(r"@action\s*=\s*'([A-Za-z0-9_]+)'", sp))
+    expected = list(contract.get("actions") or [])
+    missing = [a for a in expected if a not in declared]
+    extra = sorted(declared - set(expected))
+    if missing:
+        E(f"Router SP is missing action branch(es): {missing}", auto=True)
+    if extra:
+        E(f"Router SP has action(s) not in the PRD: {extra}")
+
+    if "[jsonResult]" not in sp and not re.search(r'\bAS\s+jsonResult\b', sp, re.IGNORECASE):
+        E("Router SP results must be aliased AS [jsonResult] (backend reads row[0])")
+    if not (re.search(r'\bBEGIN\s+TRY\b', sp, re.IGNORECASE) and re.search(r'\bBEGIN\s+CATCH\b', sp, re.IGNORECASE)):
+        E("Router SP must wrap its body in BEGIN TRY / BEGIN CATCH")
+    if re.search(r'\bBEGIN\s+TRAN(?:SACTION)?\b', sp, re.IGNORECASE) and not re.search(r'\bROLLBACK\b', sp, re.IGNORECASE):
+        E("Router SP opens transactions but never ROLLBACKs on error")
+    if re.search(r'FOR\s+JSON\s+AUTO', sp, re.IGNORECASE) or re.search(r'\bROOT\s*\(', sp, re.IGNORECASE):
+        E("Router SP must use FOR JSON PATH (no FOR JSON AUTO, no ROOT())")
+    if not tenant_independent and not re.search(r'\bcompanyId\s*=\s*@companyId\b', sp, re.IGNORECASE):
+        E("Router SP never filters companyId = @companyId (cross-company data leak)", auto=True)
+    return issues
+
+
+def _check_action_router_backend(be: dict, gate: dict) -> list[Issue]:
+    issues: list[Issue] = []
+    contract = gate.get("action_router") or {}
+    module_file = be.get("module_file") or {}
+    route_file = be.get("route_file") or {}
+    mod_path, mod = module_file.get("path", ""), module_file.get("content", "") or ""
+    rt_path, rt = route_file.get("path", ""), route_file.get("content", "") or ""
+
+    def E(file: str, msg: str, auto=False):
+        issues.append(Issue("backend", file, "auto_error" if auto else "error", msg))
+
+    if not contract:
+        E("module_file", "backend_pattern is ACTION_ROUTER but gate_result.action_router is missing", auto=True)
+        return issues
+
+    if mod_path != contract["module_file"]:
+        E("module_file", f"module_file path must be '{contract['module_file']}', got '{mod_path}'", auto=True)
+    if rt_path != contract["route_file"]:
+        E("route_file", f"route_file path must be '{contract['route_file']}', got '{rt_path}'", auto=True)
+
+    for needed in ("from fastapi.responses import JSONResponse", "from databases import connection"):
+        if needed not in mod:
+            E(mod_path, f"Missing: {needed}", auto=True)
+    for forbidden in ("APIRouter", "BaseModel", "HTTPException", "from pydantic"):
+        if forbidden in mod:
+            E(mod_path, f"Forbidden import '{forbidden}' in module_file", auto=True)
+    # Unindented only: `conn = connection()` inside _sp() is the required pattern.
+    if re.search(r'^(?:conn|connection_obj)\s*=\s*connection\(\)', mod, re.MULTILINE):
+        E(mod_path, "Module-level DB connection is forbidden -- open it per request inside _sp()")
+
+    sp_name, key, handler = contract["sp_name"], contract["envelope_key"], contract["handler"]
+    if not re.search(rf'\[?dbo\]?\.\[?{re.escape(sp_name)}\]?\s+@pjsonfile', mod, re.IGNORECASE):
+        E(mod_path, f"Module must EXEC [dbo].[{sp_name}] @pjsonfile = %s", auto=True)
+    if not re.search(rf'async\s+def\s+{re.escape(handler)}\s*\(', mod):
+        E(mod_path, f"Missing async handler {handler}(payload: dict)", auto=True)
+    if not re.search(rf'["\']{re.escape(key)}["\']\s*:\s*\[', mod):
+        E(mod_path, f"SP envelope must be {{\"{key}\": [payload]}}")
+    if "fetchone()" not in mod:
+        E(mod_path, "Router module must read the single [jsonResult] row with cursor.fetchone()")
+    if not re.search(r'row\s+and\s+row\[0\]', mod):
+        E(mod_path, "Guard the result with `row[0] if row and row[0] else ...` -- prevents a crash on an empty result")
+    if re.search(r'\bround\s*\(', mod):
+        E(mod_path, "Never use round() on values returned from the database", auto=True)
+
+    if f"from modules.{key} import" not in rt:
+        E(rt_path, f"route_file must import from 'modules.{key}'", auto=True)
+    path = contract["endpoint_path"]
+    if not re.search(rf"@router\.post\s*\(\s*['\"]{re.escape(path)}['\"]", rt):
+        E(rt_path, f"Missing endpoint: POST {path}", auto=True)
+    if re.search(r"@router\.\w+\s*\(\s*['\"]/(?:all|one)_", rt):
+        E(rt_path, "ACTION_ROUTER modules have one route -- remove /all_ and /one_ endpoints")
+    if not re.search(r'async\s+def\s+\w+\s*\(', rt):
+        E(rt_path, "Route handler must be async (the module handler is async)")
+    missing_doc = [a for a in contract.get("actions") or [] if not re.search(rf'\b{re.escape(a)}\b', rt)]
+    if missing_doc:
+        E(rt_path, f"Route description must list every action; missing {missing_doc}")
+    return issues
 
 # ============================================================================
 # FRONTEND checks
@@ -555,6 +686,12 @@ def _check_frontend(fe: dict, spec: dict, gate: dict) -> list[Issue]:
         if not re.search(r'\.toFixed\s*\(\s*2\s*\)|\bfmtMXN\b|\bfmtNum\b', ui):
             E(jsx_file, "TIER_2_FINANCIAL: monetary amounts must display 2 decimals (fmtMXN / fmtNum or .toFixed(2))")
 
+    # ── Visual standard (button shape, radii, brand colors, font) ─────────
+    for msg in visual_standard.check_jsx(jsx):
+        W(jsx_file, msg)
+    for msg in visual_standard.check_css(css_content):
+        W(css_file, msg)
+
     # ── Wizard layout: IonList/IonInfiniteScroll forbidden ────────────────
     if ui_pattern == "Wizard Flow Layout":
         if "IonList" in jsx:
@@ -602,7 +739,16 @@ def run_review(tool_context: ToolContext) -> dict:
     # to say about a layer it never actually looked at. Score None (not 90+,
     # not 0) so it can never accidentally satisfy `passed`, and say so
     # explicitly in `issues` so it's visible without reading raw state.
+    # A frontend deliberately skipped for a no-UI module (agents/ui_scope.py)
+    # is "not applicable": not missing, not reviewed, and not counted in
+    # `passed`. Only the explicit {"skipped": true} marker counts -- an empty
+    # frontend_artifacts is still "missing".
+    not_applicable = ["frontend"] if is_frontend_skipped(fe) else []
+    if not_applicable:
+        fe = {}
     presence = {"database": bool(db), "backend": bool(be), "frontend": bool(fe)}
+    for name in not_applicable:
+        presence[name] = True
 
     all_issues: list[Issue] = []
     for artifact_name, present in presence.items():
@@ -621,7 +767,7 @@ def run_review(tool_context: ToolContext) -> dict:
         all_issues.extend(_check_frontend(fe, spec, gate))
 
     def _score_or_none(name: str) -> Optional[int]:
-        if not presence[name]:
+        if not presence[name] or name in not_applicable:
             return None
         return _score(all_issues, name)
 
@@ -629,7 +775,7 @@ def run_review(tool_context: ToolContext) -> dict:
     be_score = _score_or_none("backend")
     fe_score = _score_or_none("frontend")
     scores = {"database": db_score, "backend": be_score, "frontend": fe_score}
-    passed = all(s is not None and s >= 90 for s in scores.values())
+    passed = all(s is not None and s >= 90 for name, s in scores.items() if name not in not_applicable)
 
     missing = [name for name, present in presence.items() if not present]
 
@@ -640,6 +786,7 @@ def run_review(tool_context: ToolContext) -> dict:
         "scores":  scores,
         "passed":  passed,
         "missing_artifacts": missing,
+        "not_applicable": not_applicable,
         "issues":  [
             {
                 "artifact": i.artifact,
@@ -651,7 +798,7 @@ def run_review(tool_context: ToolContext) -> dict:
         ],
         "summary": (
             f"{'PASSED' if passed else 'FAILED'} — "
-            f"database: {_fmt(db_score)}, backend: {_fmt(be_score)}, frontend: {_fmt(fe_score)}. "
+            f"database: {_fmt(db_score)}, backend: {_fmt(be_score)}, frontend: {"N/A (no UI)" if not_applicable else _fmt(fe_score)}. "
             f"{len([i for i in all_issues if i.severity != 'warning'])} error(s) found."
             + (f" MISSING ARTIFACTS: {', '.join(missing)}." if missing else "")
         ),

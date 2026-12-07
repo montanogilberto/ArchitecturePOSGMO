@@ -1,0 +1,66 @@
+{
+  "module": "monthClose",
+  "description": "Cierre de mes: once a month the staff declares WHERE the month's net result physically is — cash on hand (EFECTIVO), in the company bank account (CUENTA) or split (MIXTO) — and an administrator approves or rejects it. One row per company + Hermosillo month. The month's figures (net sales, expenses, net profit) are SNAPSHOTTED at submit time because the source tables keep changing; the snapshot is what the admin approved. Nothing here moves money — it is a declaration + approval record (non-custodial).",
+  "fields": [
+    { "name": "periodYear", "type": "integer", "required": true,
+      "description": "Calendar year of the closed month (Hermosillo time), e.g. 2026." },
+    { "name": "periodMonth", "type": "integer", "required": true,
+      "description": "Month 1-12 of the closed month (Hermosillo time)." },
+    { "name": "netSalesMXN", "type": "decimal", "required": true,
+      "description": "Snapshot: ventas netas of the month at submit time, decimal(18,2)." },
+    { "name": "totalExpensesMXN", "type": "decimal", "required": true,
+      "description": "Snapshot: commissions + egresos + manual ledger adjustments of the month at submit time, decimal(18,2), >= 0 means cost." },
+    { "name": "netProfitMXN", "type": "decimal", "required": true,
+      "description": "Snapshot: utilidad neta of the month at submit time, decimal(18,2). May be negative (pérdida)." },
+    { "name": "fundsLocation", "type": "string", "required": true, "max_length": 10,
+      "description": "Where the money is. Allowed values: CASH, BANK, MIXED." },
+    { "name": "cashAmountMXN", "type": "decimal", "required": true,
+      "description": "Amount the staff counted in cash, decimal(18,2), >= 0. 0 when fundsLocation = BANK." },
+    { "name": "bankAmountMXN", "type": "decimal", "required": true,
+      "description": "Amount the staff verified in the bank account, decimal(18,2), >= 0. 0 when fundsLocation = CASH." },
+    { "name": "notes", "type": "string", "required": false, "max_length": 500,
+      "description": "Free-text note from the submitter (e.g. why counted differs from the profit)." },
+    { "name": "status", "type": "string", "required": true, "max_length": 20,
+      "description": "Allowed values: PENDING_APPROVAL, APPROVED, REJECTED." },
+    { "name": "submittedByUserId", "type": "integer", "required": true,
+      "description": "dbo.users.userId of who submitted (dbo.users has no PK — no FK, validate existence in the SP)." },
+    { "name": "submittedAt", "type": "datetime", "required": true,
+      "description": "UTC time of the last submit." },
+    { "name": "reviewedByUserId", "type": "integer", "required": false,
+      "description": "dbo.users.userId of the administrator who approved/rejected (no FK, see submittedByUserId)." },
+    { "name": "reviewedAt", "type": "datetime", "required": false,
+      "description": "UTC time of the approval/rejection." },
+    { "name": "rejectReason", "type": "string", "required": false, "max_length": 300,
+      "description": "Mandatory when status = REJECTED." }
+  ],
+  "relationships": [
+    { "parentModule": "companies", "cardinality": "1:N", "notes": "Multi-tenant isolation via companyId — injected automatically by stored procedures." }
+  ],
+  "roles_allowed": ["Admin", "Manager"],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/monthly-summary",
+    "allowedRoles": ["Admin", "Manager"],
+    "uiPattern": "Card inside the existing Resumen mensual page",
+    "components": [
+      { "step": 1, "name": "MonthCloseCard",
+        "description": "Hand-integrated in src/pages/dashboard/MonthlySummary/components/MonthCloseCard.tsx (already written; do NOT generate a page). Calls src/api/monthCloseApi.ts — actions one | submit | approve | reject." }
+    ]
+  },
+  "database": {
+    "tables": ["dbo.monthCloses"],
+    "storedProcedures": ["dbo.sp_monthCloses"],
+    "hints": [
+      "sp_monthCloses is a STATE-MACHINE SP dispatched by a string @action = JSON_VALUE(@pjsonfile,'$.monthCloses[0].action') with EXACTLY these actions: one | list | submit | approve | reject. Do NOT generate the generic action=1/2/3 CRUD scaffold. Structural reference: dbo.sp_loanPayments. Errors are returned as a Spanish {error} JSON.",
+      "UNIQUE (companyId, periodYear, periodMonth) — one close per company per month.",
+      "CHECK constraints: periodMonth BETWEEN 1 AND 12; periodYear BETWEEN 2020 AND 2100; fundsLocation IN ('CASH','BANK','MIXED'); status IN ('PENDING_APPROVAL','APPROVED','REJECTED'); cashAmountMXN >= 0; bankAmountMXN >= 0; (fundsLocation = 'CASH' AND bankAmountMXN = 0) OR (fundsLocation = 'BANK' AND cashAmountMXN = 0) OR (fundsLocation = 'MIXED' AND cashAmountMXN > 0 AND bankAmountMXN > 0); (status <> 'REJECTED' OR rejectReason IS NOT NULL).",
+      "one: inputs periodYear, periodMonth. Returns the row (plus submittedByName / reviewedByName from dbo.users.name) or an empty monthCloses array when the month has no close yet — never an error for 'not found'.",
+      "list: input periodYear (optional). Returns the company's closes newest-first with the same user names.",
+      "submit: inputs periodYear, periodMonth, netSalesMXN, totalExpensesMXN, netProfitMXN, fundsLocation, cashAmountMXN, bankAmountMXN, notes, submittedByUserId. Validate: the user exists in dbo.users for this company; the month is not in the future relative to Hermosillo today (SYSDATETIMEOFFSET() AT TIME ZONE 'US Mountain Standard Time'). If no row exists → INSERT with status PENDING_APPROVAL, submittedAt GETUTCDATE(). If a REJECTED row exists → UPDATE it in place (all declared + snapshot fields, status PENDING_APPROVAL, submittedByUserId, submittedAt, reviewedByUserId/reviewedAt/rejectReason = NULL). If the row is PENDING_APPROVAL → {error:'Este mes ya tiene un cierre pendiente de aprobación.'}. If APPROVED → {error:'Este mes ya está cerrado y aprobado.'}. Return the row.",
+      "approve: inputs monthCloseId, reviewerUserId. Only from PENDING_APPROVAL. Authorization IN THE SP: the reviewer must have role code 'admin' for this company — EXISTS (SELECT 1 FROM dbo.userCompanies uc JOIN dbo.roles r ON r.roleId = uc.roleId WHERE uc.userId = @reviewerUserId AND uc.companyId = @companyId AND r.code = 'admin') — else {error:'Solo un administrador puede aprobar el cierre de mes.'}. Sets status APPROVED, reviewedByUserId, reviewedAt = GETUTCDATE(). An APPROVED close is immutable (no further action changes it).",
+      "reject: inputs monthCloseId, reviewerUserId, rejectReason (mandatory, max 300 — else {error:'Indica el motivo del rechazo.'}). Same admin check and only from PENDING_APPROVAL. Sets status REJECTED, rejectReason, reviewedByUserId, reviewedAt. The staff can then submit again.",
+      "Every write action (submit/approve/reject) is a money/business mutation: the FastAPI route must call log_audit and workflow_step(workflow_name='month_close'). Never log notes verbatim beyond 500 chars."
+    ]
+  }
+}

@@ -5668,6 +5668,272 @@
         "customerProfileHistorys"
       ],
       "source": "knowledge_sync"
+    },
+    {
+      "path": "/clientCompanyLinks",
+      "file": "routes_/clientCompanyLinks.py",
+      "tags": [
+        "clientCompanyLinks"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "clientCompanyLinks"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/bureau/consent",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "credit_assessment_bureau_consent_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/documents",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "credit_assessment_documents_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/email/confirm",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "credit_assessment_email_confirm_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/email/request",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "credit_assessment_email_request_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/guarantors",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "credit_assessment_guarantors_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/profile/{clientId}",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "GET"
+      ],
+      "handlers": [
+        "credit_assessment_profile_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/references",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "credit_assessment_references_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/verifications",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "credit_assessment_verifications_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customerProfileScores",
+      "file": "routes_/customerProfileScores.py",
+      "tags": [
+        "customerProfileScore"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customerProfileScores"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customerIncomeVerifications",
+      "file": "routes_/customerIncomeVerifications.py",
+      "tags": [
+        "customerIncomeVerifications"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customerIncomeVerifications"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/aval/call-status",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_call_status_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/aval/contract",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_contract_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/aval/formalize",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_formalize_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/aval/invitation",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_invitation_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/aval/respond",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_respond_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/guarantor-call-result",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_call_result_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/loanPaperSignatures",
+      "file": "routes_/loanPaperSignatures.py",
+      "tags": [
+        "loanPaperSignatures"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "loanPaperSignatures"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/monthCloses",
+      "file": "routes_/monthCloses.py",
+      "tags": [
+        "monthCloses"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "month_closes"
+      ],
+      "source": "knowledge_sync"
     }
   ]
 }

@@ -162,15 +162,17 @@
       "sp_savedPaymentMethods"
     ],
     "observable": true,
-    "lines": 964
+    "lines": 1103
   },
   {
     "module": "azure_notifications",
     "file": "modules/azure_notifications.py",
     "routeFiles": [],
-    "storedProcedures": [],
+    "storedProcedures": [
+      "sp_pushNotifications_forUser"
+    ],
     "observable": false,
-    "lines": 509
+    "lines": 547
   },
   {
     "module": "bankAccountReminders",
@@ -186,7 +188,8 @@
     "module": "bankAccounts",
     "file": "modules/bankAccounts.py",
     "routeFiles": [
-      "routes_/bankAccounts.py"
+      "routes_/bankAccounts.py",
+      "routes_/paymentIntents.py"
     ],
     "storedProcedures": [
       "sp_bankAccounts",
@@ -195,7 +198,7 @@
       "sp_bankAccounts_one"
     ],
     "observable": false,
-    "lines": 271
+    "lines": 275
   },
   {
     "module": "buyOffers",
@@ -262,6 +265,18 @@
     ],
     "observable": false,
     "lines": 49
+  },
+  {
+    "module": "clientCompanyLink",
+    "file": "modules/clientCompanyLink.py",
+    "routeFiles": [
+      "routes_/clientCompanyLinks.py"
+    ],
+    "storedProcedures": [
+      "sp_clientCompanyLinks"
+    ],
+    "observable": true,
+    "lines": 75
   },
   {
     "module": "clientContactPreferences",
@@ -486,6 +501,16 @@
     "lines": 29
   },
   {
+    "module": "creditAssessment",
+    "file": "modules/creditAssessment.py",
+    "routeFiles": [
+      "routes_/creditAssessment.py"
+    ],
+    "storedProcedures": [],
+    "observable": true,
+    "lines": 788
+  },
+  {
     "module": "creditScore",
     "file": "modules/creditScore.py",
     "routeFiles": [
@@ -497,7 +522,7 @@
       "sp_creditScores"
     ],
     "observable": false,
-    "lines": 512
+    "lines": 635
   },
   {
     "module": "customerCreditPolicyVersions",
@@ -524,6 +549,38 @@
     "lines": 71
   },
   {
+    "module": "customerEmailVerifications",
+    "file": "modules/customerEmailVerifications.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_customerEmailVerifications"
+    ],
+    "observable": true,
+    "lines": 161
+  },
+  {
+    "module": "customerGuarantors",
+    "file": "modules/customerGuarantors.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_customerGuarantors"
+    ],
+    "observable": true,
+    "lines": 783
+  },
+  {
+    "module": "customerIncomeVerifications",
+    "file": "modules/customerIncomeVerifications.py",
+    "routeFiles": [
+      "routes_/customerIncomeVerifications.py"
+    ],
+    "storedProcedures": [
+      "sp_customerIncomeVerifications"
+    ],
+    "observable": true,
+    "lines": 78
+  },
+  {
     "module": "customerProfileHistorys",
     "file": "modules/customerProfileHistorys.py",
     "routeFiles": [
@@ -537,6 +594,18 @@
     "lines": 43
   },
   {
+    "module": "customerProfileScores",
+    "file": "modules/customerProfileScores.py",
+    "routeFiles": [
+      "routes_/customerProfileScores.py"
+    ],
+    "storedProcedures": [
+      "sp_customerProfileScores"
+    ],
+    "observable": true,
+    "lines": 70
+  },
+  {
     "module": "customerProofDocuments",
     "file": "modules/customerProofDocuments.py",
     "routeFiles": [
@@ -546,7 +615,7 @@
       "sp_customerProofDocuments"
     ],
     "observable": true,
-    "lines": 283
+    "lines": 349
   },
   {
     "module": "customerVerificationEvidences",
@@ -605,13 +674,16 @@
     "module": "digitalContracts",
     "file": "modules/digitalContracts.py",
     "routeFiles": [
-      "routes_/digitalContracts.py"
+      "routes_/digitalContracts.py",
+      "routes_/loanPaperSignatures.py"
     ],
     "storedProcedures": [
+      "sp_addresses_all",
+      "sp_bankAccountsLifecycle",
       "sp_digitalContracts"
     ],
     "observable": false,
-    "lines": 131
+    "lines": 238
   },
   {
     "module": "disbursement",
@@ -754,7 +826,7 @@
       "sp_users"
     ],
     "observable": false,
-    "lines": 278
+    "lines": 282
   },
   {
     "module": "geocoding",
@@ -897,7 +969,7 @@
     "routeFiles": [],
     "storedProcedures": [],
     "observable": false,
-    "lines": 80
+    "lines": 222
   },
   {
     "module": "loanOffers",
@@ -915,6 +987,19 @@
     "lines": 187
   },
   {
+    "module": "loanPaperSignatures",
+    "file": "modules/loanPaperSignatures.py",
+    "routeFiles": [
+      "routes_/loanPaperSignatures.py"
+    ],
+    "storedProcedures": [
+      "sp_digitalContracts",
+      "sp_loanPaperSignatures"
+    ],
+    "observable": true,
+    "lines": 229
+  },
+  {
     "module": "loanPayments",
     "file": "modules/loanPayments.py",
     "routeFiles": [
@@ -924,7 +1009,7 @@
       "sp_loanPayments"
     ],
     "observable": true,
-    "lines": 141
+    "lines": 168
   },
   {
     "module": "loanProposals",
@@ -938,7 +1023,7 @@
       "sp_loanProposals_one"
     ],
     "observable": false,
-    "lines": 159
+    "lines": 161
   },
   {
     "module": "loanPush",
@@ -948,7 +1033,7 @@
       "sp_pushNotifications"
     ],
     "observable": false,
-    "lines": 199
+    "lines": 201
   },
   {
     "module": "loanTickets",
@@ -1093,6 +1178,18 @@
     "lines": 55
   },
   {
+    "module": "monthCloses",
+    "file": "modules/monthCloses.py",
+    "routeFiles": [
+      "routes_/monthCloses.py"
+    ],
+    "storedProcedures": [
+      "sp_monthCloses"
+    ],
+    "observable": true,
+    "lines": 75
+  },
+  {
     "module": "notificationAudiences",
     "file": "modules/notificationAudiences.py",
     "routeFiles": [
@@ -1148,7 +1245,7 @@
       "sp_loanOffers_all"
     ],
     "observable": false,
-    "lines": 117
+    "lines": 120
   },
   {
     "module": "onboardingReminders",

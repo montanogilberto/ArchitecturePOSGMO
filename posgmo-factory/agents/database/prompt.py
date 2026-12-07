@@ -310,7 +310,10 @@ BEGIN
 
     END TRY
     BEGIN CATCH
-        SELECT '{"error":"' + REPLACE(ERROR_MESSAGE(), '"', '\"') + '"}' AS [jsonResult]
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        -- Never ERROR_MESSAGE(): it names objects and columns. The number is enough to debug.
+        SELECT (SELECT 'Error interno' AS error, 'INTERNAL' AS code, ERROR_NUMBER() AS errorNumber
+                FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) AS [jsonResult]
     END CATCH
 END
 GO
@@ -318,6 +321,12 @@ GO
 
 ACTION_ROUTER SP rules:
 - Always alias result column as `[jsonResult]` — backend reads `row[0]`.
+- Errors: `SELECT (SELECT N'<es-MX message>' AS error, 'VALIDATION' AS code FOR JSON PATH,
+  WITHOUT_ARRAY_WRAPPER) AS [jsonResult]` (codes VALIDATION, NOT_FOUND, CONFLICT). The CATCH block
+  returns 'Error interno', code INTERNAL and ERROR_NUMBER() only — NEVER ERROR_MESSAGE().
+- When schema_analysis.table_already_exists, the LIVE columns (schema_analysis.table_details) are
+  the table: `IF NOT EXISTS` skips your CREATE TABLE, so never select, insert or update a column
+  the live table lacks (e.g. `updated_at` on an append-only table). The reviewer checks this.
 - Single-row result: `FOR JSON PATH, WITHOUT_ARRAY_WRAPPER`, wrapped in `SELECT (...) AS [jsonResult]`.
 - List result: `SELECT ISNULL((...FOR JSON PATH), '[]') AS [jsonResult]`.
 - Optional single: `SELECT ISNULL((...FOR JSON PATH, WITHOUT_ARRAY_WRAPPER), 'null') AS [jsonResult]`.

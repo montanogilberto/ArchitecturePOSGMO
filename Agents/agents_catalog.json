@@ -142,6 +142,15 @@
     "proposes_writes": false
   },
   {
+    "folder": "agents/guarantor_documents",
+    "name": "guarantor_documents_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "Transcribes the aval's INE and signed guarantee document and locates both signatures. Never decides.",
+    "tools": [],
+    "proposes_writes": false
+  },
+  {
     "folder": "agents/id_document",
     "name": "id_document_agent",
     "kind": "Agent",
@@ -159,6 +168,15 @@
     "tools": [
       "get_conversation"
     ],
+    "proposes_writes": false
+  },
+  {
+    "folder": "agents/loan_signature_documents",
+    "name": "loan_signature_documents_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "Transcribes the borrower's INE and signed loan contract/pagaré page and locates both signatures. Never decides.",
+    "tools": [],
     "proposes_writes": false
   },
   {
@@ -331,6 +349,15 @@
     "kind": "Agent",
     "model": "gemini-2.5-flash",
     "description": "On the signup page, finds out which service a visitor wants from what they write, asking at most a couple of short questions. No tools, writes nothing.",
+    "tools": [],
+    "proposes_writes": false
+  },
+  {
+    "folder": "agents/smart_score",
+    "name": "smart_score_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "Explains a deterministic payment-capacity result to the borrower. Never computes or decides.",
     "tools": [],
     "proposes_writes": false
   },

@@ -1,0 +1,82 @@
+{
+  "module": "platformFeeTransfer",
+  "description": "GMO Prestamos' connection fee paid by SPEI (draft RFC 'Comisión de conexión por SPEI en lugar de tarjeta', 2026-11-24, amends D10 / RFC-016 §3.1 and Phase 3b; user approved building it 2026-11-28). Amount = 5% of the loan principal + IVA 16% (e.g. $10,000 -> $500 + $80 = $580), paid ONLY by the lender, from the lender's own bank by SPEI to GMO's OWN CLABE (dbo.companyPaymentAccounts purpose 'platform_fee'), separate from the loan money. It is GMO's revenue for its service, never loan money: never discounted from the loan, never charged to the borrower, and paymentIntents is NOT used (that table is the loan's). One live fee per loan, created when the loan's FUNDING paymentIntent is created; the loan cannot be funded (CLABE reveal, funding declaration) until the fee is PAID. Flow: PENDING (app shows GMO's CLABE, exact amount, a 7-digit opaque reference and the due date) -> the lender transfers and DECLARES it with clave de rastreo and comprobante (transferEvidence row written in the same transaction) -> a GMO admin/manager who is not a party to the loan finds the deposit in GMO's bank statement and CONFIRMS (PAID) or REJECTS with a reason. Nobody and nothing confirms automatically: not a perfect comprobante, not CEP, not the evidence agent, not a timeout (D5). With no answer in 2 business days a DECLARED fee goes to ESCALATED for another person. If the loan is never funded, a PAID fee is refunded by SPEI from GMO's bank by two different people (one prepares, another authorizes and records the clave de rastreo) to the lender's verified CLABE frozen for that loan, and the lender confirms receipt. The backend never orders a SPEI. This is a NEW table next to the Stripe-era dbo.platformFees, which is left untouched (each fee keeps its rail; Stripe fees finish by Stripe).",
+  "fields": [
+    {"name": "loanId", "type": "integer", "required": true, "fk_table": "loans", "fk_column": "loanId", "description": "Loan this connection fee belongs to."},
+    {"name": "lenderClientId", "type": "integer", "required": true, "fk_table": "clients", "fk_column": "clientId", "description": "Lender who pays the fee. Derived by the backend from the loan's contract, never chosen by the caller."},
+    {"name": "companyPaymentAccountId", "type": "integer", "required": true, "fk_table": "companyPaymentAccounts", "fk_column": "companyPaymentAccountId", "description": "GMO's receiving account (purpose 'platform_fee', verified by a second person), frozen when the fee is created so a later account change never moves an open fee."},
+    {"name": "attemptNumber", "type": "integer", "required": true, "description": "1 for the loan's first fee; a loan reopened after a refunded or cancelled fee gets a NEW row with attemptNumber + 1 (a refunded fee is never reused)."},
+    {"name": "baseAmount", "type": "decimal", "required": true, "description": "loans.principalAmount copied by the SP at creation. Never sent by the app."},
+    {"name": "feeRateBps", "type": "integer", "required": true, "description": "500 (5%). Stored so the row explains its own amount."},
+    {"name": "feeAmount", "type": "decimal", "required": true, "description": "ROUND(baseAmount * feeRateBps / 10000, 2), computed in the SP in DECIMAL."},
+    {"name": "ivaRateBps", "type": "integer", "required": true, "description": "1600 (IVA 16%)."},
+    {"name": "ivaAmount", "type": "decimal", "required": true, "description": "ROUND(feeAmount * ivaRateBps / 10000, 2)."},
+    {"name": "totalAmount", "type": "decimal", "required": true, "description": "feeAmount + ivaAmount: the exact amount the lender transfers."},
+    {"name": "referenceCode", "type": "string", "required": true, "max_length": 7, "description": "Opaque 7-digit numeric SPEI reference, unique among live fees of the company. Never contains a name, CURP or CLABE."},
+    {"name": "status", "type": "string", "required": true, "max_length": 20, "description": "PENDING | DECLARED | ESCALATED | PAID | REJECTED | CANCELLED | REFUND_PENDING | REFUND_SENT | REFUNDED | REFUND_DISPUTED."},
+    {"name": "dueAt", "type": "datetime", "required": true, "description": "Deadline to declare: creation + 3 days."},
+    {"name": "declaredAt", "type": "datetime", "required": false, "description": "When the lender declared the transfer."},
+    {"name": "claveRastreo", "type": "string", "required": false, "max_length": 40, "description": "SPEI tracking key the lender declared."},
+    {"name": "transferEvidenceId", "type": "integer", "required": false, "fk_table": "transferEvidence", "fk_column": "transferEvidenceId", "description": "Comprobante of the fee transfer (transferEvidence referenceType 'PLATFORM_FEE')."},
+    {"name": "confirmedByUserId", "type": "integer", "required": false, "fk_table": "users", "fk_column": "userId", "description": "GMO admin/manager who confirmed or rejected. Never a party to the loan."},
+    {"name": "paidAt", "type": "datetime", "required": false, "description": "When it was confirmed PAID."},
+    {"name": "rejectionReason", "type": "string", "required": false, "max_length": 300, "description": "Mandatory on reject, on cancel by staff and on refund dispute resolution."},
+    {"name": "escalatedAt", "type": "datetime", "required": false, "description": "When an unanswered declaration escalated."},
+    {"name": "refundAccountSnapshotId", "type": "integer", "required": false, "fk_table": "bankAccountSnapshots", "fk_column": "snapshotId", "description": "The lender's verified CLABE frozen for this loan, where a refund goes. Never a CLABE typed in a chat, email or comprobante."},
+    {"name": "refundPreparedByUserId", "type": "integer", "required": false, "fk_table": "users", "fk_column": "userId", "description": "First person: prepares the refund."},
+    {"name": "refundAuthorizedByUserId", "type": "integer", "required": false, "fk_table": "users", "fk_column": "userId", "description": "Second person (must differ from the preparer): authorizes, sends it from GMO's bank and records the clave."},
+    {"name": "refundClaveRastreo", "type": "string", "required": false, "max_length": 40, "description": "Clave de rastreo of the refund SPEI."},
+    {"name": "refundedAt", "type": "datetime", "required": false, "description": "When the lender confirmed receiving the refund."},
+    {"name": "lockVersion", "type": "integer", "required": true, "description": "Optimistic concurrency: every transition sends the version it read; a mismatch answers 409."}
+  ],
+  "relationships": [
+    {"parentModule": "companies", "cardinality": "1:N", "notes": "Multi-tenant isolation via companyId — injected automatically by stored procedures."},
+    {"parentModule": "loans", "cardinality": "1:N", "notes": "At most one LIVE fee per loan (filtered unique index); refunded/cancelled ones stay as history with lower attemptNumber."},
+    {"parentModule": "clients", "cardinality": "1:N", "notes": "lenderClientId: a lender accumulates one fee per loan they fund."},
+    {"parentModule": "companyPaymentAccounts", "cardinality": "1:N", "notes": "GMO's receiving CLABE, frozen per fee."},
+    {"parentModule": "transferEvidence", "cardinality": "1:1", "notes": "The declared comprobante (referenceType PLATFORM_FEE)."}
+  ],
+  "roles_allowed": ["Admin", "Manager"],
+  "has_list_view": true,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/platform-fee-transfers",
+    "allowedRoles": ["Admin", "Manager"],
+    "uiPattern": "List Layout",
+    "components": [
+      {"step": 1, "name": "PlatformFeeTransferListStep", "description": "GMO staff queue, newest first, IonSelect filter by status (DECLARED and ESCALATED first by default). Each row: loanId, referenceCode, totalAmount (MXN), claveRastreo, declaredAt, status chip (PENDING amber / DECLARED blue / ESCALATED purple / PAID green / REJECTED red / CANCELLED grey / REFUND_* orange / REFUNDED grey). Lender shown by first name only; never a full CLABE. DECLARED/ESCALATED rows: 'Confirmar' (IonAlert: 'Confirma solo si el abono aparece en el estado de cuenta de GMO') and 'Rechazar' (mandatory reason). REFUND_PENDING rows: 'Autorizar y registrar clave' for a DIFFERENT user than the preparer. Every button shows a spinner and is disabled while in flight. The lender's 'Pagar comisión' screen is NOT generated here — it is hand-built in the loan funding flow (P2PLendingPage / LoanDetailPage)."}
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/platformFeeTransfers",
+        "method": "POST",
+        "description": "Single action-dispatch route like /loanPayments: body { platformFeeTransfers: [{ action, ... }] } passed as ONE json_file dict to modules/platformFeeTransfers.py -> dbo.sp_platformFeeTransfers. companyId and the actor (clientId / userId) come from the signed session, never from the body. Authorization in the FastAPI layer before the SP: create — backend-internal only (called from the FUNDING paymentIntent creation hook, worker/system), never by the app; declare and confirm_refund and dispute_refund — only the fee's lenderClientId; confirm, reject, escalation resolution, cancel, prepare_refund, authorize_refund — company admin/manager who is NOT the loan's borrower or lender (and for confirm, not the declarer); escalate_due — worker key (cron); by_loan — the loan's lender or staff; list/one — staff. Pushes (background, never failing the request; map clientId -> userId before targeting, tags are user_{userId}): after create -> lender 'platform_fee_due'; after confirm -> lender 'platform_fee_paid'; after reject -> lender 'platform_fee_rejected'; after authorize_refund -> lender 'platform_fee_refund_sent'. The account CLABE is returned only by by_loan to the fee's own lender, with holder name, amount and referenceCode. Never log CLABEs, names, per-person amounts, evidence or base64.",
+        "actions": ["create", "by_loan", "declare", "confirm", "reject", "escalate_due", "cancel", "prepare_refund", "authorize_refund", "confirm_refund", "dispute_refund", "resolve_dispute", "list", "one"],
+        "requestSchema": "{ platformFeeTransfers: [{ action, companyId, loanId?, platformFeeTransferId?, lockVersion?, claveRastreo?, transferDate?, bankFrom?, evidenceFileUrl?, evidenceHash?, reason?, refundClaveRastreo?, resolution? }] }"
+      }
+    ]
+  },
+  "database": {
+    "tables": ["dbo.platformFeeTransfers"],
+    "storedProcedures": ["dbo.sp_platformFeeTransfers"],
+    "hints": [
+      "sp_platformFeeTransfers is a STATE-MACHINE SP dispatched by a string @action = JSON_VALUE(@pjsonfile,'$.platformFeeTransfers[0].action') with EXACTLY these actions: create | by_loan | declare | confirm | reject | escalate_due | cancel | prepare_refund | authorize_refund | confirm_refund | dispute_refund | resolve_dispute | list | one. Do NOT generate the generic action=1/2/3 CRUD scaffold and no sp_platformFeeTransfers_all/_one. Structural reference: dbo.sp_fundingTransactions and dbo.sp_loanPayments.",
+      "Do NOT alter dbo.platformFees (the Stripe rail) or dbo.paymentIntents. This module only creates dbo.platformFeeTransfers and its SP, plus the transferEvidence CHECK extension below.",
+      "CHECK constraints: status IN ('PENDING','DECLARED','ESCALATED','PAID','REJECTED','CANCELLED','REFUND_PENDING','REFUND_SENT','REFUNDED','REFUND_DISPUTED'); baseAmount > 0; feeRateBps = 500; ivaRateBps = 1600; totalAmount = feeAmount + ivaAmount; referenceCode LIKE '[0-9][0-9][0-9][0-9][0-9][0-9][0-9]'; refundAuthorizedByUserId IS NULL OR refundAuthorizedByUserId <> refundPreparedByUserId.",
+      "Indexes: filtered UNIQUE (companyId, loanId) WHERE status NOT IN ('CANCELLED','REFUNDED') — one live fee per loan; UNIQUE (companyId, loanId, attemptNumber); filtered UNIQUE (companyId, referenceCode) WHERE status IN ('PENDING','DECLARED','ESCALATED','REJECTED'); (status, declaredAt) for the escalation sweep; (lenderClientId, status).",
+      "Monetary columns DECIMAL(18,2). All amounts computed in the SP from dbo.loans.principalAmount: feeAmount = ROUND(principal * 0.05, 2), ivaAmount = ROUND(feeAmount * 0.16, 2). Never accept an amount from the caller.",
+      "create: inputs loanId, lenderClientId (already derived by the backend). Requires the loan in pending_funding and an ACTIVE verified dbo.companyPaymentAccounts row with purpose = 'platform_fee' for the company (else error, nothing written). Idempotent: if a live fee exists for the loan, return it. attemptNumber = MAX(attemptNumber)+1 for the loan. referenceCode: random 7 digits retried until unique among live fees. dueAt = GETUTCDATE() + 3 days. status PENDING, lockVersion 1.",
+      "by_loan: returns the loan's live fee (or the newest) with the receiving account's bankName, holderName and FULL clabe joined from companyPaymentAccounts — the module returns the clabe only to the fee's lender.",
+      "declare: inputs platformFeeTransferId, lockVersion, lenderClientId, claveRastreo, transferDate, bankFrom?, evidenceFileUrl?, evidenceHash?. Only from PENDING or REJECTED. In ONE transaction: INSERT dbo.transferEvidence (referenceType 'PLATFORM_FEE', referenceId = platformFeeTransferId, amountMXN = totalAmount, uploadedByClientId = lenderClientId), then UPDATE status DECLARED, declaredAt, claveRastreo, transferEvidenceId, lockVersion+1. claveRastreo unique per company across transferEvidence (reuse the existing uniqueness).",
+      "confirm: inputs platformFeeTransferId, lockVersion, actorUserId. Only from DECLARED or ESCALATED. Sets PAID, paidAt, confirmedByUserId. reject: same origins, mandatory reason -> REJECTED (the lender may declare again with new evidence).",
+      "escalate_due: DECLARED rows with declaredAt older than 2 business days (approximate as 2 days skipping Saturday/Sunday) -> ESCALATED, escalatedAt. Never confirms or rejects.",
+      "cancel: PENDING or REJECTED -> CANCELLED with reason (funding expired or cancelled, no money received). DECLARED/ESCALATED cannot be cancelled here: they need a person's resolution (resolution 'NOT_RECEIVED' -> CANCELLED, 'RECEIVED' -> REFUND_PENDING) via resolve_dispute.",
+      "prepare_refund: PAID -> REFUND_PENDING, refundPreparedByUserId, refundAccountSnapshotId = the lender's dbo.bankAccountSnapshots row for that loan (partyRole 'lender'). Refused if the loan has a CONFIRMED, PENDING_CONFIRMATION or ESCALATED dbo.fundingTransactions row (funded loans are never refunded). authorize_refund: REFUND_PENDING -> REFUND_SENT with refundClaveRastreo and refundAuthorizedByUserId, which must differ from refundPreparedByUserId. confirm_refund (lender): REFUND_SENT -> REFUNDED, refundedAt. dispute_refund (lender): REFUND_SENT -> REFUND_DISPUTED with reason. resolve_dispute (staff): REFUND_DISPUTED -> REFUNDED or REFUND_PENDING; DECLARED/ESCALATED -> CANCELLED or REFUND_PENDING as above.",
+      "Every transition checks lockVersion (mismatch -> error code CONFLICT) and INSERTs dbo.paymentHistory (subjectType 'FEE', oldStatus, newStatus, actorUserId, reason) in the same transaction. Any other transition answers an error with code INVALID_TRANSITION and writes nothing.",
+      "Extend the CHECK on dbo.transferEvidence.referenceType to also allow 'PLATFORM_FEE' and 'FEE_REFUND' (drop and recreate CK_transferEvidence_referenceType keeping the existing values FUNDING, INSTALLMENT, PARTIAL, PAYOFF, WALLET_TOPUP). Do not recreate dbo.transferEvidence.",
+      "Errors returned as JSON {\"error\": \"...\", \"code\": \"...\"} in Spanish (es-MX). Wrap every mutation in BEGIN TRY / BEGIN TRANSACTION / COMMIT / END TRY BEGIN CATCH ROLLBACK END CATCH; SET XACT_ABORT ON."
+    ]
+  }
+}

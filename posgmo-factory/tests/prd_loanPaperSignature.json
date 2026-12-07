@@ -1,0 +1,61 @@
+{
+  "module": "loanPaperSignature",
+  "description": "Record of the borrower's HAND-SIGNED loan documents (user 2026-11-28): after signing the contract and pagaré digitally, the borrower downloads them, prints, signs in ink and uploads a photo of each signed page (CONTRACT and PAGARE). The backend (hand-written orchestration, same pattern as customerGuarantors.formalize) stores the photo in a PRIVATE blob container under a random GUID, sends it with the borrower's INE (from KYC) to the LoanAgents loan_signature_documents agent (/proof-documents/loan-signature), crops both signatures, compares them with OpenCV (modules/signatureMatching.py) and records ONE row per upload with the checks. The document is VALIDATED only when the INE name is the borrower's, the INE is in force, the printed folio is this loan's, the page has a signature, and BOTH the agent (SAME) and the OpenCV score (>= 55) say the signatures match; otherwise REJECTED with what failed, and the borrower uploads again (every attempt stays as history). The lender's SPEI step stays locked until the loan has a VALIDATED CONTRACT and a VALIDATED PAGARE. Nobody edits a row; a staff override is out of scope. No image, name or base64 is stored in the row or logged.",
+  "fields": [
+    {"name": "loanId", "type": "integer", "required": true, "fk_table": "loans", "fk_column": "loanId", "description": "Loan whose documents were signed."},
+    {"name": "contractId", "type": "integer", "required": true, "fk_table": "loanContracts", "fk_column": "contractId", "description": "The loan contract (contractType 'contract') whose text was printed; the pagaré is its Anexo A."},
+    {"name": "documentType", "type": "string", "required": true, "max_length": 10, "description": "CONTRACT | PAGARE."},
+    {"name": "borrowerClientId", "type": "integer", "required": true, "fk_table": "clients", "fk_column": "clientId", "description": "The loan's borrower, who uploaded the photo (from the session, never the body)."},
+    {"name": "blobName", "type": "string", "required": true, "max_length": 64, "description": "GUID name of the photo in the private container. Read only through a short-lived SAS link."},
+    {"name": "documentHash", "type": "string", "required": true, "max_length": 64, "description": "SHA-256 of the uploaded photo."},
+    {"name": "ineNameCheck", "type": "string", "required": true, "max_length": 10, "description": "MATCH | PARTIAL | MISMATCH | MISSING: INE name vs the borrower's name."},
+    {"name": "documentNameCheck", "type": "string", "required": true, "max_length": 10, "description": "MATCH | PARTIAL | MISMATCH | MISSING: name printed by the signature line vs the borrower."},
+    {"name": "ineInForce", "type": "boolean", "required": true, "description": "INE vigencia not expired."},
+    {"name": "folioMatches", "type": "boolean", "required": true, "description": "Folio printed on the page is this loan's (contract: 'Préstamo #N · Contrato #M'; pagaré: 'Pagaré No. N-1')."},
+    {"name": "hasSignature", "type": "boolean", "required": true, "description": "A handwritten signature is on the borrower's line."},
+    {"name": "signatureCheck", "type": "string", "required": true, "max_length": 10, "description": "MATCH | MISMATCH | UNCLEAR: agent look + OpenCV score."},
+    {"name": "signatureScore", "type": "decimal", "required": false, "description": "OpenCV match score 0-100, DECIMAL(5,2); NULL when a signature could not be cropped."},
+    {"name": "agentConfidence", "type": "decimal", "required": false, "description": "Agent's reading confidence 0-1, DECIMAL(4,3)."},
+    {"name": "status", "type": "string", "required": true, "max_length": 10, "description": "VALIDATED | REJECTED."}
+  ],
+  "relationships": [
+    {"parentModule": "companies", "cardinality": "1:N", "notes": "Multi-tenant isolation via companyId — injected automatically by stored procedures."},
+    {"parentModule": "loans", "cardinality": "1:N", "notes": "A loan accumulates attempts; the latest per documentType counts."},
+    {"parentModule": "loanContracts", "cardinality": "1:N", "notes": "Attempts are tied to the contract text that was printed."}
+  ],
+  "roles_allowed": ["Admin", "Manager"],
+  "has_list_view": true,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/loan-paper-signatures",
+    "allowedRoles": ["Admin", "Manager"],
+    "uiPattern": "List Layout",
+    "components": [
+      {"step": 1, "name": "LoanPaperSignatureListStep", "description": "Staff read-only list, newest first, optional loanId filter: loanId, documentType chip, status chip (VALIDATED green / REJECTED red), signatureCheck, signatureScore, folioMatches, ineNameCheck, created_At. No images, no names. The borrower's upload step is hand-built in the loan steps wizard."}
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/loanPaperSignatures",
+        "method": "POST",
+        "description": "Single action-dispatch route: body { loanPaperSignatures: [{ action, ... }] } as ONE json_file dict to modules/loanPaperSignatures.py -> dbo.sp_loanPaperSignatures. companyId and the actor come from the signed session. Actions: upload (the loan's borrower only; the module stores the photo, calls the agent, compares signatures with OpenCV and then calls the SP action 'record'), status (either party of the loan: latest attempt per documentType, without images), list (staff). Uses workflow_step/timed_integration/log_audit; never logs names, images or base64.",
+        "actions": ["upload", "status", "list"],
+        "requestSchema": "{ loanPaperSignatures: [{ action: 'upload'|'status'|'list', companyId, loanId, documentType?, imageBase64? }] }"
+      }
+    ]
+  },
+  "database": {
+    "tables": ["dbo.loanPaperSignatures"],
+    "storedProcedures": ["dbo.sp_loanPaperSignatures"],
+    "hints": [
+      "sp_loanPaperSignatures is dispatched by a string @action = JSON_VALUE(@pjsonfile,'$.loanPaperSignatures[0].action') with EXACTLY these actions: record | status | list. Do NOT generate the action=1/2/3 CRUD scaffold and no _all/_one SPs. Structural reference: dbo.sp_loanPayments / dbo.sp_fundingTransactions.",
+      "record: INSERT one row (append-only history; rows are never updated or deleted). Validates documentType IN ('CONTRACT','PAGARE'), status IN ('VALIDATED','REJECTED'), the loan exists in the company with that borrower (loans.clientId = borrowerClientId) and the contract belongs to the loan with contractType 'contract'. status is recomputed in the SP: VALIDATED only when ineNameCheck = 'MATCH' AND documentNameCheck IN ('MATCH','PARTIAL') AND ineInForce = 1 AND folioMatches = 1 AND hasSignature = 1 AND signatureCheck = 'MATCH'; otherwise REJECTED (the caller's status is ignored). Returns the inserted row.",
+      "status: inputs loanId. Returns the LATEST row per documentType for the loan (ROW_NUMBER over documentType ordered by created_At DESC, loanPaperSignatureId DESC), plus bothValidated = 1 when the latest CONTRACT and the latest PAGARE are both VALIDATED. Never returns blobName.",
+      "list: optional loanId; newest first; staff only (checked in the route).",
+      "CHECK constraints: documentType IN ('CONTRACT','PAGARE'); status IN ('VALIDATED','REJECTED'); signatureCheck IN ('MATCH','MISMATCH','UNCLEAR'); ineNameCheck and documentNameCheck IN ('MATCH','PARTIAL','MISMATCH','MISSING'); signatureScore IS NULL OR signatureScore BETWEEN 0 AND 100.",
+      "Indexes: (companyId, loanId, documentType, created_At DESC). FKs: loanId -> loans, contractId -> loanContracts(contractId), borrowerClientId -> clients.",
+      "signatureScore DECIMAL(5,2), agentConfidence DECIMAL(4,3) — not money. Errors as JSON {\"error\": \"...\", \"code\": \"...\"} in Spanish (es-MX). Mutations in BEGIN TRY / BEGIN TRANSACTION / COMMIT / BEGIN CATCH ROLLBACK; SET XACT_ABORT ON."
+    ]
+  }
+}

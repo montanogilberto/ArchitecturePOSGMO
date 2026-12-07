@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from dataclasses import dataclass, field
@@ -11,6 +12,7 @@ from typing import Literal, Optional
 from google.adk.tools.tool_context import ToolContext
 
 from agents.reviewer.raw_sql import find_raw_sql
+from agents.reviewer import backend_security
 from agents.reviewer import visual_standard
 from naming import pluralize
 from agents.ui_scope import is_frontend_skipped
@@ -40,7 +42,7 @@ def _score(issues: list[Issue], artifact: str) -> int:
 # DATABASE checks
 # ============================================================================
 
-def _check_database(db: dict, spec: dict, gate: dict) -> list[Issue]:
+def _check_database(db: dict, spec: dict, gate: dict, schema: Optional[dict] = None) -> list[Issue]:
     issues: list[Issue] = []
     tier   = gate.get("tier", "TIER_1_CATALOG")
     module = spec.get("module", "")
@@ -150,7 +152,7 @@ def _check_database(db: dict, spec: dict, gate: dict) -> list[Issue]:
     # ACTION_ROUTER: one string-dispatch SP instead of the 3-SP CRUD shape --
     # none of the sp_upsert/sp_all/sp_one checks below apply to it.
     if router:
-        issues.extend(_check_action_router_sql(db, gate, tenant_independent))
+        issues.extend(_check_action_router_sql(db, gate, tenant_independent, schema))
         return issues
 
     # ── SP naming ─────────────────────────────────────────────────────────
@@ -387,7 +389,8 @@ def _check_backend(be: dict, spec: dict, gate: dict) -> list[Issue]:
 # Every expected name comes from gate_result.action_router (decision gate), the
 # same contract the generators were told to use verbatim -- never re-derived here.
 
-def _check_action_router_sql(db: dict, gate: dict, tenant_independent: bool) -> list[Issue]:
+def _check_action_router_sql(db: dict, gate: dict, tenant_independent: bool,
+                             schema: Optional[dict] = None) -> list[Issue]:
     issues: list[Issue] = []
     contract = gate.get("action_router") or {}
     sp = db.get("sp_action_router") or ""
@@ -432,6 +435,11 @@ def _check_action_router_sql(db: dict, gate: dict, tenant_independent: bool) -> 
         E("Router SP must use FOR JSON PATH (no FOR JSON AUTO, no ROOT())")
     if not tenant_independent and not re.search(r'\bcompanyId\s*=\s*@companyId\b', sp, re.IGNORECASE):
         E("Router SP never filters companyId = @companyId (cross-company data leak)", auto=True)
+    # The module's table is named like the envelope (plural). Live columns win over the
+    # generated CREATE TABLE, which `IF NOT EXISTS` skips when the table is already there.
+    for msg in backend_security.sp_issues(sp, key, db.get("create_table") or "",
+                                          backend_security.live_columns(schema or {}, key)):
+        E(msg, auto=True)
     return issues
 
 
@@ -491,6 +499,20 @@ def _check_action_router_backend(be: dict, gate: dict) -> list[Issue]:
     missing_doc = [a for a in contract.get("actions") or [] if not re.search(rf'\b{re.escape(a)}\b', rt)]
     if missing_doc:
         E(rt_path, f"Route description must list every action; missing {missing_doc}")
+
+    # Security (backend_security.py): auth guard, tenant/actor from the token, no exception text.
+    for path, src in ((mod_path, mod), (rt_path, rt)):
+        if backend_security.IDENTITY_HEADER.search(src):
+            E(path, "X-*-Id headers never identify the caller; use the guard's actor", auto=True)
+        try:
+            leaks = backend_security.exception_text_leaks(ast.parse(src))
+        except SyntaxError:
+            leaks = []
+        for line in leaks:
+            E(path, f"line {line} uses the exception text; log type(e).__name__ only and answer "
+                    "a fixed message (e.g. {\"error\": \"Error interno\"}, 500)", auto=True)
+    for msg in backend_security.route_issues(rt):
+        E(rt_path, msg, auto=True)
     return issues
 
 # ============================================================================
@@ -730,6 +752,7 @@ def run_review(tool_context: ToolContext) -> dict:
     spec     = _load("specification")
     db       = _load("database_artifacts")
     be       = _load("backend_artifacts")
+    schema   = _load("schema_analysis")
     fe       = _load("frontend_artifacts")
 
     # Artifact-presence invariant (added after Experiment 4 caught this):
@@ -760,7 +783,7 @@ def run_review(tool_context: ToolContext) -> dict:
             ))
 
     if db:
-        all_issues.extend(_check_database(db, spec, gate))
+        all_issues.extend(_check_database(db, spec, gate, schema))
     if be:
         all_issues.extend(_check_backend(be, spec, gate))
     if fe:

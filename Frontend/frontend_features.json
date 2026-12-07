@@ -77,7 +77,7 @@
     "folder": "src/pages/dashboard/MonthlySummary",
     "pageShell": "src/pages/dashboard/MonthlySummaryPage.tsx",
     "mvvm": true,
-    "fileCount": 6
+    "fileCount": 10
   },
   {
     "area": "enrollment",

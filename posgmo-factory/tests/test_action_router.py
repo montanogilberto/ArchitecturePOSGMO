@@ -137,17 +137,27 @@ async def loanPayments_sp(payload: dict):
         return JSONResponse(content=result, status_code=400)
     return JSONResponse(content=result, status_code=200)
 '''
-GOOD_ROUTE = '''from fastapi import APIRouter
+GOOD_ROUTE = '''from fastapi import APIRouter, Depends
 from modules.loanPayments import loanPayments_sp
+from security.loan_access import LoanActor, loan_actor, require, single_row
 
 router = APIRouter()
+
+
+def _company(actor: LoanActor, row: dict) -> int:
+    company_id = row.get("companyId")
+    require(actor.is_staff(company_id))
+    return company_id
 
 
 @router.post("/loanPayments", description="""
 actions: declare, confirm, list
 """)
-async def loanPayments(json: dict):
-    payload = json.get("loanPayments", [{}])[0] if isinstance(json.get("loanPayments"), list) else json
+async def loanPayments(json: dict, actor: LoanActor = Depends(loan_actor)):
+    row = single_row(json, "loanPayments")
+    payload = {"action": row.get("action"), "companyId": _company(actor, row), "actorUserId": actor.user_id}
+    if row.get("amountMXN") is not None:
+        payload["amountMXN"] = row["amountMXN"]
     return await loanPayments_sp(payload)
 '''
 

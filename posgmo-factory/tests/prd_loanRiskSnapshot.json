@@ -1,0 +1,56 @@
+{
+  "module": "loanRiskSnapshot",
+  "description": "Loan risk dataset (smartScore phase 3): when a loan becomes active, one immutable snapshot of what was known about the borrower and the loan AT THAT MOMENT, so a future payment-capacity model learns only from information available when the loan was made. The outcome (on time, days late, paid, default) is never stored here: the dataset action computes it live from dbo.loanInstallments. No names, CURP, RFC, phone, email or address — only ids and numbers. Read-only for staff; nothing here decides or moves money (non-custodial).",
+  "fields": [
+    { "name": "loanId", "type": "integer", "required": true, "fk_table": "loans", "fk_column": "loanId",
+      "description": "The loan. UNIQUE: one snapshot per loan, ever." },
+    { "name": "clientId", "type": "integer", "required": true, "fk_table": "clients", "fk_column": "clientId",
+      "description": "The borrower." },
+    { "name": "principalMXN", "type": "decimal", "required": true, "description": "loans.principalAmount at activation, decimal(18,2)." },
+    { "name": "monthlyRatePct", "type": "decimal", "required": true, "description": "loans.interestRate at activation, decimal(9,4)." },
+    { "name": "termMonths", "type": "integer", "required": true, "description": "loans.termMonths." },
+    { "name": "paymentFrequency", "type": "string", "required": true, "max_length": 20, "description": "loans.paymentFrequency." },
+    { "name": "installmentMXN", "type": "decimal", "required": true, "description": "Amount of the first regular installment from dbo.loanInstallments, decimal(18,2)." },
+    { "name": "installmentMonthlyMXN", "type": "decimal", "required": true, "description": "installmentMXN converted to monthly with the 52/12, 26/12, 2/1, 1/1 factors, decimal(18,2)." },
+    { "name": "verifiedMonthlyIncomeMXN", "type": "decimal", "required": false, "description": "Verified monthly net income at activation; NULL when none." },
+    { "name": "incomeSource", "type": "string", "required": false, "max_length": 20, "description": "INCOME_VERIFICATION | PAYROLL_AGENT | NULL." },
+    { "name": "payFrequency", "type": "string", "required": false, "max_length": 16, "description": "Borrower's pay frequency from the payslip: WEEKLY | FOURTEEN_DAYS | SEMI_MONTHLY | MONTHLY | NULL." },
+    { "name": "payrollDebtMonthlyMXN", "type": "decimal", "required": false, "description": "From the current customerCapacityAssessment; NULL when none." },
+    { "name": "declaredExpensesMonthlyMXN", "type": "decimal", "required": false, "description": "From the current customerCapacityAssessment; NULL when none." },
+    { "name": "declaredDebtMonthlyMXN", "type": "decimal", "required": false, "description": "From the current customerCapacityAssessment; NULL when none." },
+    { "name": "maxInstallmentMonthlyMXN", "type": "decimal", "required": false, "description": "From the current customerCapacityAssessment; NULL when none." },
+    { "name": "paymentToIncomePct", "type": "decimal", "required": false, "description": "installmentMonthlyMXN / verifiedMonthlyIncomeMXN × 100, decimal(9,2); NULL without income." },
+    { "name": "paymentToCapacityPct", "type": "decimal", "required": false, "description": "installmentMonthlyMXN / maxInstallmentMonthlyMXN × 100, decimal(9,2); NULL without capacity or when it is 0." },
+    { "name": "profilePoints", "type": "integer", "required": false, "description": "Credit-profile points at activation (50 base + verified items)." },
+    { "name": "verifiedItemsJson", "type": "string", "required": false, "max_length": 400, "description": "JSON array of the verified profile component codes at activation, e.g. [\"RECEIPT\",\"EMAIL\"]." },
+    { "name": "priorLoansPaid", "type": "integer", "required": true, "description": "Borrower's loans fully paid before this one." },
+    { "name": "priorLatePayments", "type": "integer", "required": true, "description": "Borrower's installments paid after their dueDate before this loan." },
+    { "name": "capacityRulesVersion", "type": "string", "required": false, "max_length": 32, "description": "rulesVersion of the assessment used; NULL when none." },
+    { "name": "snapshotAt", "type": "datetime", "required": true, "description": "UTC time of the snapshot." }
+  ],
+  "relationships": [
+    { "parentModule": "companies", "cardinality": "1:N", "notes": "Multi-tenant isolation via companyId — injected automatically by stored procedures." },
+    { "parentModule": "loans", "cardinality": "1:1", "notes": "One snapshot per loan." }
+  ],
+  "roles_allowed": ["Admin"],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "backend": {
+    "endpoints": [
+      { "path": "/loan-risk-snapshots", "method": "POST",
+        "description": "State-machine endpoint. snapshot is called by the loans module when a loan becomes active; dataset is Admin-only (or worker key) for model training.",
+        "actions": ["snapshot", "one", "dataset"] }
+    ]
+  },
+  "database": {
+    "tables": ["dbo.loanRiskSnapshots"],
+    "storedProcedures": ["dbo.sp_loanRiskSnapshots"],
+    "hints": [
+      "STATE-MACHINE SP dispatched by @action = JSON_VALUE(@pjsonfile,'$.loanRiskSnapshots[0].action') with EXACTLY: snapshot | one | dataset. No generic CRUD scaffold, no update, no delete: a snapshot is immutable. Structural reference: dbo.sp_customerIncomeVerifications.",
+      "UNIQUE (loanId). CHECK termMonths > 0, principalMXN > 0, installmentMXN > 0, priorLoansPaid >= 0, priorLatePayments >= 0.",
+      "snapshot: input loanId ONLY — every other value is computed IN THE SP from dbo.loans, dbo.loanInstallments, dbo.customerIncomeVerifications (newest VERIFIED not expired), dbo.customerCapacityAssessments (newest for the client) and dbo.customerVerificationItems; never taken from the request. Idempotent: when a snapshot exists for the loan, return it unchanged (no error). Loan must belong to the company.",
+      "one: input loanId. Returns the snapshot or an empty array.",
+      "dataset: input fromDate (optional). Returns every snapshot of the company joined with the outcome computed now from dbo.loanInstallments: installmentsDue (dueDate <= today), installmentsPaidOnTime (paidAt <= dueDate + 1 day), installmentsLate, maxDaysLate (paid late or still unpaid past due), isClosed (loan status paid/paid_off — compare case-insensitively, the live data mixes 'Paid' and 'paid_off'), defaulted (an installment unpaid more than 90 days past due). Never returns names or contact data."
+    ]
+  }
+}

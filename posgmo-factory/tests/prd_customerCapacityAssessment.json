@@ -1,0 +1,160 @@
+{
+  "module": "customerCapacityAssessment",
+  "description": "Capacidad de pago (smartScore phase 1, credit-assessment PRD §8.4). After the payslip step, the borrower declares their essential monthly spending and other debt payments; the backend takes the VERIFIED monthly income it already holds (never one sent by the device), the debt already discounted from payroll that the payslip agent read, and capRatio from the published CAPACITY policy version, calls LoanAgents POST /smart-score/capacity (server-to-server, X-Worker-Key) and stores the rule's result. One row per assessment, append-only: a new declaration inserts a new row and the newest is the current one. Information only: it never approves, rejects or caps what a lender decides, and nothing here moves money (non-custodial). Company 1008 only. The UI is hand-integrated in the smartloans app (CreditProfileWizard CapacityCard + loan chat), so no page is generated here.",
+  "fields": [
+    {
+      "name": "clientId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "clients",
+      "fk_column": "clientId",
+      "description": "The borrower (dbo.clients). Must belong to the company."
+    },
+    {
+      "name": "customerCreditPolicyVersionId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "customerCreditPolicyVersions",
+      "fk_column": "customerCreditPolicyVersionId",
+      "description": "The PUBLISHED version of policyCode 'CAPACITY' whose rulesJson.capRatio was used. No published version → no assessment (error, never a default ratio)."
+    },
+    {
+      "name": "capRatio",
+      "type": "decimal",
+      "required": true,
+      "description": "Snapshot of rulesJson.capRatio used, decimal(5,4), > 0 and <= 1."
+    },
+    {
+      "name": "verifiedMonthlyIncomeMXN",
+      "type": "decimal",
+      "required": false,
+      "description": "Snapshot of the verified monthly net income at assessment time, decimal(18,2). NULL when the client has none (the result is then INCOMPLETE)."
+    },
+    {
+      "name": "incomeSource",
+      "type": "string",
+      "required": false,
+      "max_length": 20,
+      "description": "Where the income came from. Allowed values: INCOME_VERIFICATION, PAYROLL_AGENT. NULL when there is no income."
+    },
+    {
+      "name": "essentialExpensesMonthlyMXN",
+      "type": "decimal",
+      "required": true,
+      "description": "Declared by the borrower: rent, food, transport, services, decimal(18,2), >= 0."
+    },
+    {
+      "name": "declaredDebtMonthlyMXN",
+      "type": "decimal",
+      "required": true,
+      "description": "Declared by the borrower: other credits and cards not discounted from payroll, decimal(18,2), >= 0."
+    },
+    {
+      "name": "payrollDebtMonthlyMXN",
+      "type": "decimal",
+      "required": true,
+      "description": "Debt already discounted from payroll (FONACOT, Infonavit, pensión alimenticia) that the borrower confirmed, decimal(18,2), >= 0. Proposed from the payslip agent's payrollDebt.debtMonthlyMXN; 0 when none."
+    },
+    {
+      "name": "level",
+      "type": "string",
+      "required": true,
+      "max_length": 16,
+      "description": "Rule result. Allowed values: OK, REVIEW, INCOMPLETE, STRONG_ALERT, HIGH_ALERT."
+    },
+    {
+      "name": "availableMonthlyMXN",
+      "type": "decimal",
+      "required": false,
+      "description": "income − expenses − debts from the rule, decimal(18,2); may be negative. NULL when capacity is unknown."
+    },
+    {
+      "name": "maxInstallmentMonthlyMXN",
+      "type": "decimal",
+      "required": false,
+      "description": "Largest comfortable monthly installment from the rule, decimal(18,2), >= 0. NULL when capacity is unknown."
+    },
+    {
+      "name": "resultJson",
+      "type": "text",
+      "required": true,
+      "description": "The rule's full answer: factors, capacity.maxInstallmentByFrequency, rulesVersion. No names, CURP or other identity data."
+    },
+    {
+      "name": "explanation",
+      "type": "string",
+      "required": false,
+      "max_length": 1000,
+      "description": "es-MX text from the smart_score explainer agent; empty when the agent timed out (the numbers still stand)."
+    },
+    {
+      "name": "rulesVersion",
+      "type": "string",
+      "required": true,
+      "max_length": 32,
+      "description": "smart_score/rules.py RULES_VERSION, e.g. capacity-1."
+    },
+    {
+      "name": "inputsHash",
+      "type": "string",
+      "required": true,
+      "max_length": 64,
+      "description": "sha256 of the rule inputs returned by LoanAgents, for audit."
+    },
+    {
+      "name": "createdByUserId",
+      "type": "integer",
+      "required": true,
+      "description": "dbo.users.userId who submitted (the borrower's own user). dbo.users has no PK — no FK, validate in the SP."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId — injected automatically by stored procedures."
+    },
+    {
+      "parentModule": "clients",
+      "cardinality": "1:N",
+      "notes": "Many assessments per borrower; the newest is current."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager",
+    "Cashier"
+  ],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/customer-capacity-assessments",
+        "method": "POST",
+        "description": "State-machine endpoint dispatched on action.",
+        "actions": [
+          "assess",
+          "current",
+          "history"
+        ]
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.customerCapacityAssessments"
+    ],
+    "storedProcedures": [
+      "dbo.sp_customerCapacityAssessments"
+    ],
+    "hints": [
+      "sp_customerCapacityAssessments is a STATE-MACHINE SP dispatched by @action = JSON_VALUE(@pjsonfile,'$.customerCapacityAssessments[0].action') with EXACTLY: assess | current | history. Do NOT generate the generic action=1/2/3 CRUD scaffold. Structural reference: dbo.sp_customerIncomeVerifications. Errors are a Spanish {error, code} JSON (VALIDATION | NOT_FOUND | CONFLICT | INTERNAL).",
+      "CHECKs: capRatio > 0 AND capRatio <= 1; essentialExpensesMonthlyMXN >= 0; declaredDebtMonthlyMXN >= 0; payrollDebtMonthlyMXN >= 0; maxInstallmentMonthlyMXN IS NULL OR >= 0; level IN ('OK','REVIEW','INCOMPLETE','STRONG_ALERT','HIGH_ALERT'); incomeSource IS NULL OR IN ('INCOME_VERIFICATION','PAYROLL_AGENT'). INDEX (companyId, clientId, created_At DESC). Append-only: no update or delete action.",
+      "assess: the module first reads the verified income and the published CAPACITY version, calls LoanAgents, THEN calls this action with all fields to store the result (an INSERT). Validate the client belongs to the company and the policy version is PUBLISHED, policyCode 'CAPACITY', same company. Returns the row.",
+      "current: input clientId. Returns the newest row for the client, or an empty array (never an error) when there is none.",
+      "history: input clientId. Returns the client's rows newest-first (max 50), without resultJson.",
+      "Also add policyCode 'CAPACITY' to sp_customerCreditPolicyVersions validation: rulesJson must have capRatio as a number > 0 and <= 1. A hand-run draft script creates CAPACITY v1 (capRatio 0.35) as DRAFT; a second admin publishes it (same flow as PROFILE)."
+    ]
+  }
+}

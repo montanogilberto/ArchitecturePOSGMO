@@ -162,6 +162,16 @@ Route guard uses roles: `Admin`, `Manager`, `Cashier`. Public routes: `/login` o
 - `income` + `incomeDetails` + `incomeDetailOptions` form the sales receipt hierarchy.
 - `unifiedProducts` is the master catalog; `productMatches` links marketplace listings to it.
 - `tickets` stores receipt blobs (Azure Blob) and tracks WhatsApp/SMS delivery status.
+- **Unique keys answer one generic error.** Every SP's CATCH checks
+  `IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END;` first. It returns
+  `{"error":"Dato duplicado","code":"DUPLICATE","field":"<column>"}` (the index's last key column, never the
+  value or ERROR_MESSAGE()); the backend's `modules/duplicateKey.py` shows "<campo> ya se encuentra registrado"
+  (e.g. "Este email ya se encuentra registrado"), HTTP 409. No message per index. Any SP that writes must
+  have this branch; the reviewer warns when it's missing. (2026-12-09: a 2601 reached the app as 503.)
+- **`clients.email` is unique per company**: `UX_clients_companyId_email` (companyId, email) WHERE email IS
+  NOT NULL — the same email may exist in another company (migration
+  `sql/migrations/2026-12-09_clients_email_per_company.sql` replaces the old global `UX_clients_email_not_null`).
+  Email checks always filter `companyId = @companyId`.
 
 ## Inventory
 

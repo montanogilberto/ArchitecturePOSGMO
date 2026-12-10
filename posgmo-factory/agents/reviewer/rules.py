@@ -431,6 +431,12 @@ def _check_action_router_sql(db: dict, gate: dict, tenant_independent: bool,
         E("Router SP must wrap its body in BEGIN TRY / BEGIN CATCH")
     if re.search(r'\bBEGIN\s+TRAN(?:SACTION)?\b', sp, re.IGNORECASE) and not re.search(r'\bROLLBACK\b', sp, re.IGNORECASE):
         E("Router SP opens transactions but never ROLLBACKs on error")
+    # Unique keys answer one generic DUPLICATE (dbo.sp_duplicateKeyError), never "Error interno".
+    if (re.search(r'\b(INSERT\s+INTO|UPDATE)\b', sp, re.IGNORECASE)
+            and not re.search(r'EXEC\s+(?:\[?dbo\]?\.)?\[?sp_duplicateKeyError\]?', sp, re.IGNORECASE)):
+        issues.append(Issue("database", "sp_action_router", "warning",
+                            "Router SP writes but its CATCH doesn't send unique-key errors (2601/2627) to "
+                            "EXEC dbo.sp_duplicateKeyError; a duplicate would reach the user as 'Error interno'"))
     if re.search(r'FOR\s+JSON\s+AUTO', sp, re.IGNORECASE) or re.search(r'\bROOT\s*\(', sp, re.IGNORECASE):
         E("Router SP must use FOR JSON PATH (no FOR JSON AUTO, no ROOT())")
     if not tenant_independent and not re.search(r'\bcompanyId\s*=\s*@companyId\b', sp, re.IGNORECASE):

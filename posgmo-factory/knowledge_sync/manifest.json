@@ -1,6 +1,6 @@
 {
   "scanner": "knowledge_sync/1.1.0",
-  "ranAt": "2026-12-01T00:45:10+00:00",
+  "ranAt": "2026-12-08T23:35:00+00:00",
   "repos": {
     "frontend": {
       "path": "/Users/apple12/PycharmProjects/POSVendingV2/POSVending",
@@ -10,21 +10,21 @@
     },
     "backend": {
       "path": "/Users/apple12/PycharmProjects/pythonProject/smartloans_backend",
-      "commit": "95491cf",
+      "commit": "dcfda3b",
       "branch": "development",
-      "commitDate": "2026-11-30T17:14:54-07:00"
+      "commitDate": "2026-12-08T12:35:36-07:00"
     },
     "agents": {
       "path": "/Users/apple12/LoanAgents_SmartLoans",
-      "commit": "8372832",
+      "commit": "b8eec68",
       "branch": "development",
-      "commitDate": "2026-11-30T13:58:15-07:00"
+      "commitDate": "2026-12-07T10:42:21-07:00"
     }
   },
   "written": [
     "Backend/backend_routes.json.json",
     "Backend/backend_modules.json",
-    "Frontend/frontend_features.json",
+    "Agents/agents_catalog.json",
     "Conventions/repo_conventions.json"
   ]
 }

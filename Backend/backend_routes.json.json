@@ -5934,6 +5934,76 @@
         "month_closes"
       ],
       "source": "knowledge_sync"
+    },
+    {
+      "path": "/appRatings",
+      "file": "routes_/appRatings.py",
+      "tags": [
+        "appRatings"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "app_ratings"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/clientActivity",
+      "file": "routes_/clientActivity.py",
+      "tags": [
+        "clientActivity"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "client_activity"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/hide_first_steps_intro",
+      "file": "routes_/client_login.py",
+      "tags": [
+        "client_login"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "hide_first_steps_intro_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/hide_intro",
+      "file": "routes_/client_login.py",
+      "tags": [
+        "client_login"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "hide_intro_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/platformFeeTransfers",
+      "file": "routes_/platformFeeTransfers.py",
+      "tags": [
+        "platformFeeTransfers"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "platform_fee_transfers"
+      ],
+      "source": "knowledge_sync"
     }
   ]
 }

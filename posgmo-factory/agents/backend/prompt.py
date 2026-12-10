@@ -493,6 +493,7 @@ every action instead).
 from fastapi.responses import JSONResponse
 from databases import connection
 from modules.azure_notifications import send_azure_push
+from modules.duplicateKey import DUPLICATE_STATUS, duplicate_message, is_duplicate
 import json
 
 # SP error codes -> HTTP status. Anything else (INTERNAL, no code) is a 500.
@@ -528,6 +529,10 @@ async def {{module}}_sp(payload: dict):
     """payload is built by the route: companyId and actorUserId already come from the token."""
     action = payload.get("action", "")
     result = _sp(payload)
+    if is_duplicate(result):
+        # A unique key (SP → dbo.sp_duplicateKeyError): "<campo> ya se encuentra registrado".
+        return JSONResponse(content={"error": duplicate_message(result.get("field")), "code": "DUPLICATE"},
+                            status_code=DUPLICATE_STATUS)
     if isinstance(result, dict) and "error" in result:
         status = _STATUS.get(result.get("code"), 500)
         message = result["error"] if status != 500 else "Error interno"

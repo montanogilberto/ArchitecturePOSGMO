@@ -311,6 +311,8 @@ BEGIN
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        -- A unique key (2601/2627): the shared answer {"code":"DUPLICATE","field":"<column>"}.
+        IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END;
         -- Never ERROR_MESSAGE(): it names objects and columns. The number is enough to debug.
         SELECT (SELECT 'Error interno' AS error, 'INTERNAL' AS code, ERROR_NUMBER() AS errorNumber
                 FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) AS [jsonResult]
@@ -324,6 +326,12 @@ ACTION_ROUTER SP rules:
 - Errors: `SELECT (SELECT N'<es-MX message>' AS error, 'VALIDATION' AS code FOR JSON PATH,
   WITHOUT_ARRAY_WRAPPER) AS [jsonResult]` (codes VALIDATION, NOT_FOUND, CONFLICT). The CATCH block
   returns 'Error interno', code INTERNAL and ERROR_NUMBER() only — NEVER ERROR_MESSAGE().
+- Unique keys: the CATCH block's first check after the ROLLBACK is
+  `IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END;` — it answers
+  {"error":"Dato duplicado","code":"DUPLICATE","field":"<column>"} and the backend
+  (modules/duplicateKey.py) shows "<campo> ya se encuentra registrado". Never a message per index.
+  When a value is known to be taken before writing, return that same answer from a validation
+  (`'{"error":"Dato duplicado","code":"DUPLICATE","field":"email"}'`).
 - When schema_analysis.table_already_exists, the LIVE columns (schema_analysis.table_details) are
   the table: `IF NOT EXISTS` skips your CREATE TABLE, so never select, insert or update a column
   the live table lacks (e.g. `updated_at` on an append-only table). The reviewer checks this.

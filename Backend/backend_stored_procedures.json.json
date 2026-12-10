@@ -2578,6 +2578,206 @@
         "@pjsonfile"
       ],
       "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_whatsappMessageDeliveries",
+      "module_binding": "modules/whatsappMessageDeliveries.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_agents",
+      "module_binding": "modules/agents.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_agents_all",
+      "module_binding": "modules/agents.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_agents_one",
+      "module_binding": "modules/agents.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_agentCompanySettings",
+      "module_binding": "modules/agentCompanySettings.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_agentCompanySettings_all",
+      "module_binding": "modules/agentCompanySettings.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_agentCompanySettings_one",
+      "module_binding": "modules/agentCompanySettings.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_clientFaceRecognitions_ineIds",
+      "module_binding": "modules/clientFaceRecognitions.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_clientFaceRecognitions_resguardo",
+      "module_binding": "modules/clientFaceRecognitions.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_operationalNoticeTemplates",
+      "module_binding": "modules/operationalNoticeTemplates.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_operationalNoticeTemplates_all",
+      "module_binding": "modules/operationalNoticeTemplates.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_operationalNoticeTemplates_one",
+      "module_binding": "modules/operationalNoticeTemplates.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_operationalNotices",
+      "module_binding": "modules/operationalNotices.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_operationalNotices_active",
+      "module_binding": "modules/operationalNotices.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_operationalNotices_all",
+      "module_binding": "modules/operationalNotices.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_operationalNotices_one",
+      "module_binding": "modules/operationalNotices.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_addresses",
+      "module_binding": "modules/addresses.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_addresses_all",
+      "module_binding": "modules/addresses.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_addresses_one",
+      "module_binding": "modules/addresses.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_platformFees",
+      "module_binding": "modules/platformFees.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_platformFees_all",
+      "module_binding": "modules/platformFees.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_platformFees_one",
+      "module_binding": "modules/platformFees.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerCreditPolicyVersions",
+      "module_binding": "modules/customerCreditPolicyVersions.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerCreditPolicys",
+      "module_binding": "modules/customerCreditPolicys.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_notificationAudiences",
+      "module_binding": "modules/notificationAudiences.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
     }
   ]
 }

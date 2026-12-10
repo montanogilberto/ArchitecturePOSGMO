@@ -26,9 +26,11 @@ from google.genai.types import Content, Part
 from knowledge_sync import run_before_factory
 from agents import root_agent
 from prd_schema import PRDInput
+from composition_schema import is_composition
 from pipeline_diagnostics import classify_event, summarize as summarize_diagnostics
 from agent_contracts import ContractTracker, summarize as summarize_contracts
 from llm_usage import UsageTracker, format_summary as format_usage
+from naming import pluralize
 from artifact_contracts import (
     check_backend_endpoint_completeness,
     check_backend_duplicate_error_propagation,
@@ -99,12 +101,12 @@ def _build_session_state(prd: PRDInput, target: str = "pos") -> dict[str, str]:
         # Mapeos estándar del módulo
         "module": module,
         "Module": module_capitalized,
-        "plural": f"{module}s",
+        "plural": pluralize(module),
         "id": f"{module}Id",
 
         # Mapeos de base de datos / tablas
-        "table": f"{module_capitalized}s",
-        "Table": f"{module_capitalized}s",
+        "table": pluralize(module_capitalized),
+        "Table": pluralize(module_capitalized),
 
         # Contexto jerárquico (Solución al KeyError: 'parent')
         "parent": parent_val,
@@ -303,6 +305,12 @@ if __name__ == "__main__":
     parsed = parser.parse_args()
 
     prd_data = json.loads(parsed.prd_path.read_text(encoding="utf-8"))
+
+    # A composition PRD has no table: it runs its own pipeline (run_composition.py).
+    if is_composition(prd_data):
+        import sys
+        from run_composition import main as run_composition_main
+        sys.exit(run_composition_main([str(parsed.prd_path)]))
 
     result = asyncio.run(run_factory(prd_data, target=parsed.target))
 

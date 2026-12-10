@@ -1,0 +1,75 @@
+{
+  "module": "notificationAudience",
+  "description": "Says which SmartLoans product a notification is for -- borrower (acreditado), lender (prestamista) or juridical (juridico) -- so a broadcast reaches only the clients who hold that product and the in-app inbox can show each product's notifications apart. Today dbo.pushNotifications has no product: a targetType 'Company' broadcast such as 'Capital disponible' (P2P offer published, and the daily modules/offerReminders.py reminder) goes to every active user of company 1008, lenders and juridical staff included, and even to the lender who published the offer; and a user who is both borrower and lender sees both products' notifications mixed in one inbox. targetType 'Role' does not solve it: a user has ONE role per company (userCompanies.roleId) while products come from dbo.clientCapabilities (SMARTLOANS_BORROWER, SMARTLOANS_LENDER, SMARTLOANS_JURIDICAL), so a borrower-role user who is also a lender never gets a lender broadcast. This module adds ONE row per notification that has an audience, in its own table dbo.notificationAudiences linked by pushNotificationId -- it does NOT alter dbo.pushNotifications and adds no second message table or sending system: every notification is still one dbo.pushNotifications row and every delivery one dbo.notificationDeliveries row. A notification WITHOUT a notificationAudiences row is for everyone, exactly as today, so every existing row and every existing caller keeps its behavior. INTEGRATION (outside this module, changes to the existing pushNotifications module, done by hand after this PR merges and listed here so nobody re-derives them): (1) sp_pushNotifications_activeUsers accepts {audience, excludeUserId} and, when audience is given, keeps only users whose users.clientId has an active clientCapabilities row with the mapped capability in that company, minus excludeUserId; (2) sp_pushNotifications_forUser and sp_pushNotifications_markRead accept {product} and list/count only notifications with no audience row or with audience = product; (3) modules/pushNotifications.py passes audience/excludeUserId through, writes the audience row via sp_notificationAudiences, and adds data.audience to the push payload so a tap in the app can switch to that product before opening the notification detail; (4) senders set the audience: P2P offer published and offerReminders -> borrower, excluding the publishing lender; modules/loanPush.py per template (borrower side vs lender side); registration/onboarding/bank-account reminders by their flow; legalCases -> juridical; (5) frontend src/api/myNotificationsApi.ts sends the session's activeProduct as product for the inbox and the Header badge. Money: no money moves here; notifications never confirm money (non-custodial rule).",
+  "fields": [
+    {
+      "name": "pushNotificationId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "pushNotifications",
+      "fk_column": "pushNotificationId",
+      "description": "The notification this audience applies to. UNIQUE (companyId, pushNotificationId): a notification has at most one audience."
+    },
+    {
+      "name": "audience",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "borrower | lender | juridical, stored lower-case, CHECK constrained. Maps to dbo.clientCapabilities.capability SMARTLOANS_BORROWER / SMARTLOANS_LENDER / SMARTLOANS_JURIDICAL (the mapping lives in the SPs; it is fixed by the products, not per company). No 'all' value: everyone = no row."
+    },
+    {
+      "name": "excludeUserId",
+      "type": "integer",
+      "required": false,
+      "description": "A user who must NOT receive this broadcast even if they hold the product -- the lender who published the offer that the notification announces. users.userId, never a clientId (push tags are user_{userId}). NULL = nobody excluded. No FK: dbo.users has no primary key in the live DB (FK fails with error 1776)."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "pushNotifications",
+      "cardinality": "1:0..1",
+      "notes": "One optional audience row per notification. Deleting a notification is not supported today, so no cascade is needed."
+    },
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the stored procedures; must equal the notification's own companyId."
+    }
+  ],
+  "roles_allowed": [
+    "Admin"
+  ],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "database": {
+    "tables": [
+      "dbo.notificationAudiences"
+    ],
+    "storedProcedures": [
+      "dbo.sp_notificationAudiences"
+    ],
+    "hints": [
+      "UNIQUE (companyId, pushNotificationId). CHECK (audience IN ('borrower','lender','juridical')). audience nvarchar(20) NOT NULL; excludeUserId int NULL.",
+      "FK pushNotificationId -> dbo.pushNotifications(pushNotificationId). No FK on excludeUserId: dbo.users has no primary key in the live DB.",
+      "Use DATETIME2 for created_at/updated_at, default SYSUTCDATETIME(); never GETDATE().",
+      "sp_notificationAudiences: action 1 = idempotent upsert matched by (companyId, pushNotificationId); it must verify the pushNotifications row exists with the same companyId, else return error 'notification_not_found'. Any other action returns 'unsupported_action'. No delete.",
+      "Index (companyId, audience) for the inbox filter; the UNIQUE constraint already indexes pushNotificationId.",
+      "Use only columns in structure_database.csv: clientCapabilities(companyId, clientId, capability, isActive), users(userId, clientId), pushNotifications(pushNotificationId, companyId, targetType, targetCompanyId).",
+      "Do NOT ALTER dbo.pushNotifications, dbo.notificationDeliveries or their existing SPs in the generated SQL -- that integration is listed in the description and done by hand."
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/notificationAudiences",
+        "method": "POST",
+        "description": "Upsert the audience of one notification. Called internally by modules/pushNotifications.py right after sp_pushNotifications creates the row; also usable by staff tooling.",
+        "requestSchema": "{ \"notificationAudiences\": [{ \"action\": 1, \"companyId\": int, \"pushNotificationId\": int, \"audience\": \"borrower\"|\"lender\"|\"juridical\", \"excludeUserId\"?: int }] }",
+        "responseSchema": "{ \"status\": \"success\", \"notificationAudienceId\": int }",
+        "actions": [
+          "upsert"
+        ]
+      }
+    ]
+  }
+}

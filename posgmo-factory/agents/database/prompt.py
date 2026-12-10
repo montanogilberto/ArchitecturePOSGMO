@@ -213,6 +213,18 @@ sp_{{plural}}_all also uses this same envelope: {"{{plural}}":[{"companyId": 5}]
 
 Use this pattern instead of the 3-SP CRUD pattern for modules with 4+ named operations.
 
+**Names come from gate_result.action_router — use them verbatim.** The gate derives
+every name once (sp_name, envelope_key, endpoint_path, module_file, route_file,
+handler) and the reviewer checks against the same values. Wherever the templates
+below say `sp_{{module}}`, `{{domainKey}}`, `modules/{{module}}.py`,
+`routes_/{{module}}.py`, `/{{domainKey}}` or `{{module}}_sp`, substitute
+action_router.sp_name, .envelope_key, .module_file, .route_file, .endpoint_path and
+.handler. Implement EXACTLY the actions in action_router.actions — one branch per
+action, none missing, none invented.
+The SP is `CREATE OR ALTER PROCEDURE [dbo].[<action_router.sp_name>]`; the action is read
+from `'$.<action_router.envelope_key>[0].action'`; mutating actions also use
+BEGIN TRANSACTION / COMMIT and ROLLBACK in the CATCH block.
+
 ### Key differences from CRUD pattern:
 - Single SP `sp_{{module}}` (not three separate SPs).
 - Parameter: `@pjsonfile NVARCHAR(MAX)` (NVARCHAR, not VARCHAR).
@@ -298,7 +310,12 @@ BEGIN
 
     END TRY
     BEGIN CATCH
-        SELECT '{"error":"' + REPLACE(ERROR_MESSAGE(), '"', '\"') + '"}' AS [jsonResult]
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        -- A unique key (2601/2627): the shared answer {"code":"DUPLICATE","field":"<column>"}.
+        IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END;
+        -- Never ERROR_MESSAGE(): it names objects and columns. The number is enough to debug.
+        SELECT (SELECT 'Error interno' AS error, 'INTERNAL' AS code, ERROR_NUMBER() AS errorNumber
+                FOR JSON PATH, WITHOUT_ARRAY_WRAPPER) AS [jsonResult]
     END CATCH
 END
 GO
@@ -306,6 +323,18 @@ GO
 
 ACTION_ROUTER SP rules:
 - Always alias result column as `[jsonResult]` — backend reads `row[0]`.
+- Errors: `SELECT (SELECT N'<es-MX message>' AS error, 'VALIDATION' AS code FOR JSON PATH,
+  WITHOUT_ARRAY_WRAPPER) AS [jsonResult]` (codes VALIDATION, NOT_FOUND, CONFLICT). The CATCH block
+  returns 'Error interno', code INTERNAL and ERROR_NUMBER() only — NEVER ERROR_MESSAGE().
+- Unique keys: the CATCH block's first check after the ROLLBACK is
+  `IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END;` — it answers
+  {"error":"Dato duplicado","code":"DUPLICATE","field":"<column>"} and the backend
+  (modules/duplicateKey.py) shows "<campo> ya se encuentra registrado". Never a message per index.
+  When a value is known to be taken before writing, return that same answer from a validation
+  (`'{"error":"Dato duplicado","code":"DUPLICATE","field":"email"}'`).
+- When schema_analysis.table_already_exists, the LIVE columns (schema_analysis.table_details) are
+  the table: `IF NOT EXISTS` skips your CREATE TABLE, so never select, insert or update a column
+  the live table lacks (e.g. `updated_at` on an append-only table). The reviewer checks this.
 - Single-row result: `FOR JSON PATH, WITHOUT_ARRAY_WRAPPER`, wrapped in `SELECT (...) AS [jsonResult]`.
 - List result: `SELECT ISNULL((...FOR JSON PATH), '[]') AS [jsonResult]`.
 - Optional single: `SELECT ISNULL((...FOR JSON PATH, WITHOUT_ARRAY_WRAPPER), 'null') AS [jsonResult]`.

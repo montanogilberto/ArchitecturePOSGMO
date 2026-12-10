@@ -1,5 +1,25 @@
 [
   {
+    "file": "src/api/agentApi.ts",
+    "functions": [
+      {
+        "name": null,
+        "method": "POST",
+        "path": null
+      }
+    ]
+  },
+  {
+    "file": "src/api/agentCompanySettingApi.ts",
+    "functions": [
+      {
+        "name": "EXTRA_INSTRUCTIONS_MAX",
+        "method": "POST",
+        "path": null
+      }
+    ]
+  },
+  {
     "file": "src/api/appVersionApi.ts",
     "functions": [
       {
@@ -461,12 +481,26 @@
     ]
   },
   {
+    "file": "src/api/loanPaymentApi.ts",
+    "functions": []
+  },
+  {
     "file": "src/api/locationHostsApi.ts",
     "functions": [
       {
         "name": null,
         "method": "POST",
         "path": null
+      }
+    ]
+  },
+  {
+    "file": "src/api/monthCloseApi.ts",
+    "functions": [
+      {
+        "name": null,
+        "method": "POST",
+        "path": "/monthCloses"
       }
     ]
   },
@@ -484,6 +518,10 @@
         "path": "/myNotifications/markRead"
       }
     ]
+  },
+  {
+    "file": "src/api/notificationAudienceApi.ts",
+    "functions": []
   },
   {
     "file": "src/api/notificationDispatchApi.ts",
@@ -512,6 +550,26 @@
         "name": "fetchNotificationUsage",
         "method": "GET",
         "path": "/notifications/usage"
+      }
+    ]
+  },
+  {
+    "file": "src/api/operationalNoticeApi.ts",
+    "functions": [
+      {
+        "name": null,
+        "method": "POST",
+        "path": null
+      }
+    ]
+  },
+  {
+    "file": "src/api/operationalNoticeTemplateApi.ts",
+    "functions": [
+      {
+        "name": null,
+        "method": "POST",
+        "path": null
       }
     ]
   },

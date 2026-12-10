@@ -25,6 +25,7 @@ import json
 import os
 
 from agents.database.rules import execute_sql_on_server
+from agents.database.output_into_fix import fix_output_into_scalar
 
 _REQUIRED_KEYS = ("create_table", "sp_upsert", "sp_all", "sp_one")
 
@@ -64,8 +65,16 @@ def merge_execution_result(state: dict) -> dict:
     if not artifacts:
         return artifacts
 
-    if not all(artifacts.get(k) for k in _REQUIRED_KEYS):
+    router = bool(artifacts.get("create_table") and artifacts.get("sp_action_router"))
+    if not router and not all(artifacts.get(k) for k in _REQUIRED_KEYS):
         return artifacts
+
+    # Repair SQL that can never compile BEFORE it is executed or saved for the
+    # PR: this stage runs ahead of fixer_agent, so the fixer alone is too late
+    # (notificationAudience run: OUTPUT ... INTO @scalar failed with 1087).
+    for key in ("sp_action_router", "sp_upsert", "sp_all", "sp_one"):
+        if artifacts.get(key):
+            artifacts[key], _ = fix_output_into_scalar(artifacts[key])
 
     if os.environ.get("FACTORY_SKIP_DB_EXECUTION") == "1":
         # LOCAL_DB_* has matched the production database (2026-11-04/07) and
@@ -75,8 +84,13 @@ def merge_execution_result(state: dict) -> dict:
                                   "reason": "FACTORY_SKIP_DB_EXECUTION=1 -- SQL not executed; review it in the PR"}
         return artifacts
 
-    result = execute_sql_on_server(
-        artifacts["create_table"], artifacts["sp_upsert"], artifacts["sp_all"], artifacts["sp_one"],
-    )
+    if router:
+        # ACTION_ROUTER: one router SP. execute_sql_on_server batches each block
+        # separately and an empty block contributes no batches.
+        result = execute_sql_on_server(artifacts["create_table"], artifacts["sp_action_router"], "", "")
+    else:
+        result = execute_sql_on_server(
+            artifacts["create_table"], artifacts["sp_upsert"], artifacts["sp_all"], artifacts["sp_one"],
+        )
     artifacts["execution"] = result
     return artifacts

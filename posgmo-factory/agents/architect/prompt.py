@@ -84,7 +84,7 @@ Given module="supplier", plural="suppliers":
 - sp_prefix  → "sp_suppliers"      ← NEVER "sp_supplier"
 - sp_calls   → ["sp_suppliers", "sp_suppliers_all", "sp_suppliers_one"]
 
-Formula: plural = module + "s"  (e.g. supplier→suppliers, product→products)
+Formula: plural = module + "s", or + "es" after s/x/z/ch/sh (e.g. supplier→suppliers, address→addresses)
 NEVER use the singular form for any SP name.
 
 ### Audit Fields — EXACT casing, no alternatives

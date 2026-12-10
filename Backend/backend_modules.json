@@ -14,6 +14,48 @@
     "lines": 82
   },
   {
+    "module": "addresses",
+    "file": "modules/addresses.py",
+    "routeFiles": [
+      "routes_/address.py"
+    ],
+    "storedProcedures": [
+      "sp_addresses",
+      "sp_addresses_all",
+      "sp_addresses_one"
+    ],
+    "observable": false,
+    "lines": 88
+  },
+  {
+    "module": "agentCompanySettings",
+    "file": "modules/agentCompanySettings.py",
+    "routeFiles": [
+      "routes_/agentCompanySetting.py"
+    ],
+    "storedProcedures": [
+      "sp_agentCompanySettings",
+      "sp_agentCompanySettings_all",
+      "sp_agentCompanySettings_one"
+    ],
+    "observable": true,
+    "lines": 92
+  },
+  {
+    "module": "agents",
+    "file": "modules/agents.py",
+    "routeFiles": [
+      "routes_/agent.py"
+    ],
+    "storedProcedures": [
+      "sp_agents",
+      "sp_agents_all",
+      "sp_agents_one"
+    ],
+    "observable": true,
+    "lines": 96
+  },
+  {
     "module": "alertDispatcher",
     "file": "modules/alertDispatcher.py",
     "routeFiles": [
@@ -36,6 +78,18 @@
     "storedProcedures": [],
     "observable": false,
     "lines": 50
+  },
+  {
+    "module": "appRatings",
+    "file": "modules/appRatings.py",
+    "routeFiles": [
+      "routes_/appRatings.py"
+    ],
+    "storedProcedures": [
+      "sp_appRatings"
+    ],
+    "observable": true,
+    "lines": 73
   },
   {
     "module": "arcade",
@@ -109,23 +163,28 @@
     "module": "automatedPayments",
     "file": "modules/automatedPayments.py",
     "routeFiles": [
-      "routes_/automatedPayments.py"
+      "routes_/automatedPayments.py",
+      "routes_/paymentIntents.py"
     ],
     "storedProcedures": [
+      "sp_error",
       "sp_loanInstallments",
       "sp_loanInstallments_one",
+      "sp_loans_one",
       "sp_savedPaymentMethods"
     ],
     "observable": true,
-    "lines": 624
+    "lines": 1103
   },
   {
     "module": "azure_notifications",
     "file": "modules/azure_notifications.py",
     "routeFiles": [],
-    "storedProcedures": [],
+    "storedProcedures": [
+      "sp_pushNotifications_forUser"
+    ],
     "observable": false,
-    "lines": 310
+    "lines": 547
   },
   {
     "module": "bankAccountReminders",
@@ -135,13 +194,14 @@
       "sp_onboardingReminders"
     ],
     "observable": false,
-    "lines": 67
+    "lines": 68
   },
   {
     "module": "bankAccounts",
     "file": "modules/bankAccounts.py",
     "routeFiles": [
-      "routes_/bankAccounts.py"
+      "routes_/bankAccounts.py",
+      "routes_/paymentIntents.py"
     ],
     "storedProcedures": [
       "sp_bankAccounts",
@@ -150,7 +210,7 @@
       "sp_bankAccounts_one"
     ],
     "observable": false,
-    "lines": 183
+    "lines": 416
   },
   {
     "module": "buyOffers",
@@ -206,16 +266,41 @@
     "lines": 97
   },
   {
+    "module": "clientActivity",
+    "file": "modules/clientActivity.py",
+    "routeFiles": [
+      "routes_/clientActivity.py"
+    ],
+    "storedProcedures": [
+      "sp_clientActivity"
+    ],
+    "observable": false,
+    "lines": 55
+  },
+  {
     "module": "clientCapabilities",
     "file": "modules/clientCapabilities.py",
     "routeFiles": [
-      "routes_/clientCapabilities.py"
+      "routes_/clientCapabilities.py",
+      "routes_/legalCases.py"
     ],
     "storedProcedures": [
       "sp_clientCapabilities"
     ],
     "observable": false,
     "lines": 49
+  },
+  {
+    "module": "clientCompanyLink",
+    "file": "modules/clientCompanyLink.py",
+    "routeFiles": [
+      "routes_/clientCompanyLinks.py"
+    ],
+    "storedProcedures": [
+      "sp_clientCompanyLinks"
+    ],
+    "observable": true,
+    "lines": 75
   },
   {
     "module": "clientContactPreferences",
@@ -258,7 +343,7 @@
       "sp_response"
     ],
     "observable": false,
-    "lines": 388
+    "lines": 514
   },
   {
     "module": "clientFollowUps",
@@ -282,10 +367,11 @@
     ],
     "storedProcedures": [
       "sp_clientLoginCodes",
+      "sp_clients",
       "sp_users"
     ],
     "observable": true,
-    "lines": 333
+    "lines": 560
   },
   {
     "module": "clients",
@@ -366,10 +452,11 @@
     "storedProcedures": [
       "sp_companyPaymentAccounts",
       "sp_companyPaymentAccounts_active",
-      "sp_companyPaymentAccounts_all"
+      "sp_companyPaymentAccounts_all",
+      "sp_platformFeeTransfers"
     ],
     "observable": true,
-    "lines": 190
+    "lines": 200
   },
   {
     "module": "companyTokens",
@@ -438,6 +525,16 @@
     "lines": 29
   },
   {
+    "module": "creditAssessment",
+    "file": "modules/creditAssessment.py",
+    "routeFiles": [
+      "routes_/creditAssessment.py"
+    ],
+    "storedProcedures": [],
+    "observable": true,
+    "lines": 807
+  },
+  {
     "module": "creditScore",
     "file": "modules/creditScore.py",
     "routeFiles": [
@@ -449,7 +546,124 @@
       "sp_creditScores"
     ],
     "observable": false,
-    "lines": 485
+    "lines": 635
+  },
+  {
+    "module": "customerCreditPolicyVersions",
+    "file": "modules/customerCreditPolicyVersions.py",
+    "routeFiles": [
+      "routes_/customerCreditPolicyVersions.py"
+    ],
+    "storedProcedures": [
+      "sp_customerCreditPolicyVersions"
+    ],
+    "observable": true,
+    "lines": 71
+  },
+  {
+    "module": "customerCreditPolicys",
+    "file": "modules/customerCreditPolicys.py",
+    "routeFiles": [
+      "routes_/customerCreditPolicys.py"
+    ],
+    "storedProcedures": [
+      "sp_customerCreditPolicys"
+    ],
+    "observable": true,
+    "lines": 71
+  },
+  {
+    "module": "customerEmailVerifications",
+    "file": "modules/customerEmailVerifications.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_customerEmailVerifications"
+    ],
+    "observable": true,
+    "lines": 161
+  },
+  {
+    "module": "customerGuarantors",
+    "file": "modules/customerGuarantors.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_customerGuarantors"
+    ],
+    "observable": true,
+    "lines": 783
+  },
+  {
+    "module": "customerIncomeVerifications",
+    "file": "modules/customerIncomeVerifications.py",
+    "routeFiles": [
+      "routes_/customerIncomeVerifications.py"
+    ],
+    "storedProcedures": [
+      "sp_customerIncomeVerifications"
+    ],
+    "observable": true,
+    "lines": 78
+  },
+  {
+    "module": "customerProfileHistorys",
+    "file": "modules/customerProfileHistorys.py",
+    "routeFiles": [
+      "routes_/customerProfileHistorys.py"
+    ],
+    "storedProcedures": [
+      "sp_customerProfileHistorys",
+      "sp_customerVerificationItems"
+    ],
+    "observable": false,
+    "lines": 43
+  },
+  {
+    "module": "customerProfileScores",
+    "file": "modules/customerProfileScores.py",
+    "routeFiles": [
+      "routes_/customerProfileScores.py"
+    ],
+    "storedProcedures": [
+      "sp_customerProfileScores"
+    ],
+    "observable": true,
+    "lines": 70
+  },
+  {
+    "module": "customerProofDocuments",
+    "file": "modules/customerProofDocuments.py",
+    "routeFiles": [
+      "routes_/customerProofDocuments.py"
+    ],
+    "storedProcedures": [
+      "sp_customerProofDocuments"
+    ],
+    "observable": true,
+    "lines": 363
+  },
+  {
+    "module": "customerVerificationEvidences",
+    "file": "modules/customerVerificationEvidences.py",
+    "routeFiles": [
+      "routes_/customerVerificationEvidences.py"
+    ],
+    "storedProcedures": [
+      "sp_customerVerificationEvidences"
+    ],
+    "observable": true,
+    "lines": 72
+  },
+  {
+    "module": "customerVerificationItems",
+    "file": "modules/customerVerificationItems.py",
+    "routeFiles": [
+      "routes_/customerVerificationItems.py"
+    ],
+    "storedProcedures": [
+      "sp_customerVerificationItems"
+    ],
+    "observable": true,
+    "lines": 71
   },
   {
     "module": "demandSignals",
@@ -484,13 +698,16 @@
     "module": "digitalContracts",
     "file": "modules/digitalContracts.py",
     "routeFiles": [
-      "routes_/digitalContracts.py"
+      "routes_/digitalContracts.py",
+      "routes_/loanPaperSignatures.py"
     ],
     "storedProcedures": [
+      "sp_addresses_all",
+      "sp_bankAccountsLifecycle",
       "sp_digitalContracts"
     ],
-    "observable": false,
-    "lines": 64
+    "observable": true,
+    "lines": 391
   },
   {
     "module": "disbursement",
@@ -621,7 +838,8 @@
     "module": "fundingTransactions",
     "file": "modules/fundingTransactions.py",
     "routeFiles": [
-      "routes_/fundingTransactions.py"
+      "routes_/fundingTransactions.py",
+      "routes_/transferEvidence.py"
     ],
     "storedProcedures": [
       "sp_fundingTransactions",
@@ -632,7 +850,7 @@
       "sp_users"
     ],
     "observable": false,
-    "lines": 210
+    "lines": 287
   },
   {
     "module": "geocoding",
@@ -643,6 +861,14 @@
     "storedProcedures": [],
     "observable": false,
     "lines": 35
+  },
+  {
+    "module": "holderMatch",
+    "file": "modules/holderMatch.py",
+    "routeFiles": [],
+    "storedProcedures": [],
+    "observable": false,
+    "lines": 69
   },
   {
     "module": "income",
@@ -701,7 +927,7 @@
       "sp_journalEntries_trialBalance"
     ],
     "observable": false,
-    "lines": 402
+    "lines": 416
   },
   {
     "module": "laundry",
@@ -743,7 +969,7 @@
       "sp_legalCases"
     ],
     "observable": false,
-    "lines": 81
+    "lines": 160
   },
   {
     "module": "listingDrafts",
@@ -764,10 +990,19 @@
       "routes_/loanChat.py"
     ],
     "storedProcedures": [
+      "sp_clients_one",
       "sp_loanChat"
     ],
     "observable": false,
-    "lines": 173
+    "lines": 360
+  },
+  {
+    "module": "loanContractText",
+    "file": "modules/loanContractText.py",
+    "routeFiles": [],
+    "storedProcedures": [],
+    "observable": false,
+    "lines": 227
   },
   {
     "module": "loanOffers",
@@ -785,6 +1020,31 @@
     "lines": 187
   },
   {
+    "module": "loanPaperSignatures",
+    "file": "modules/loanPaperSignatures.py",
+    "routeFiles": [
+      "routes_/loanPaperSignatures.py"
+    ],
+    "storedProcedures": [
+      "sp_digitalContracts",
+      "sp_loanPaperSignatures"
+    ],
+    "observable": true,
+    "lines": 233
+  },
+  {
+    "module": "loanPayments",
+    "file": "modules/loanPayments.py",
+    "routeFiles": [
+      "routes_/loanPayments.py"
+    ],
+    "storedProcedures": [
+      "sp_loanPayments"
+    ],
+    "observable": true,
+    "lines": 168
+  },
+  {
     "module": "loanProposals",
     "file": "modules/loanProposals.py",
     "routeFiles": [
@@ -796,7 +1056,27 @@
       "sp_loanProposals_one"
     ],
     "observable": false,
-    "lines": 70
+    "lines": 161
+  },
+  {
+    "module": "loanPush",
+    "file": "modules/loanPush.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_pushNotifications"
+    ],
+    "observable": false,
+    "lines": 212
+  },
+  {
+    "module": "loanTickets",
+    "file": "modules/loanTickets.py",
+    "routeFiles": [
+      "routes_/loanTickets.py"
+    ],
+    "storedProcedures": [],
+    "observable": false,
+    "lines": 346
   },
   {
     "module": "loans",
@@ -811,7 +1091,7 @@
       "sp_loans_one"
     ],
     "observable": false,
-    "lines": 113
+    "lines": 114
   },
   {
     "module": "locationHosts",
@@ -931,6 +1211,30 @@
     "lines": 55
   },
   {
+    "module": "monthCloses",
+    "file": "modules/monthCloses.py",
+    "routeFiles": [
+      "routes_/monthCloses.py"
+    ],
+    "storedProcedures": [
+      "sp_monthCloses"
+    ],
+    "observable": true,
+    "lines": 75
+  },
+  {
+    "module": "notificationAudiences",
+    "file": "modules/notificationAudiences.py",
+    "routeFiles": [
+      "routes_/notificationAudience.py"
+    ],
+    "storedProcedures": [
+      "sp_notificationAudiences"
+    ],
+    "observable": true,
+    "lines": 43
+  },
+  {
     "module": "notificationDispatch",
     "file": "modules/notificationDispatch.py",
     "routeFiles": [
@@ -946,7 +1250,7 @@
       "sp_pushNotifications_resolveUsers"
     ],
     "observable": true,
-    "lines": 708
+    "lines": 743
   },
   {
     "module": "notificationPush",
@@ -974,7 +1278,7 @@
       "sp_loanOffers_all"
     ],
     "observable": false,
-    "lines": 105
+    "lines": 214
   },
   {
     "module": "onboardingReminders",
@@ -986,7 +1290,36 @@
       "sp_onboardingReminders"
     ],
     "observable": false,
-    "lines": 115
+    "lines": 116
+  },
+  {
+    "module": "operationalNoticeTemplates",
+    "file": "modules/operationalNoticeTemplates.py",
+    "routeFiles": [
+      "routes_/operationalNoticeTemplate.py"
+    ],
+    "storedProcedures": [
+      "sp_operationalNoticeTemplates",
+      "sp_operationalNoticeTemplates_all",
+      "sp_operationalNoticeTemplates_one"
+    ],
+    "observable": true,
+    "lines": 86
+  },
+  {
+    "module": "operationalNotices",
+    "file": "modules/operationalNotices.py",
+    "routeFiles": [
+      "routes_/operationalNotice.py"
+    ],
+    "storedProcedures": [
+      "sp_operationalNotices",
+      "sp_operationalNotices_active",
+      "sp_operationalNotices_all",
+      "sp_operationalNotices_one"
+    ],
+    "observable": true,
+    "lines": 99
   },
   {
     "module": "opportunities",
@@ -1038,7 +1371,35 @@
       "sp_paymentIntents"
     ],
     "observable": false,
-    "lines": 31
+    "lines": 61
+  },
+  {
+    "module": "platformFeeTransfers",
+    "file": "modules/platformFeeTransfers.py",
+    "routeFiles": [
+      "routes_/loanProposals.py",
+      "routes_/platformFeeTransfers.py"
+    ],
+    "storedProcedures": [
+      "sp_platformFeeTransfers"
+    ],
+    "observable": false,
+    "lines": 146
+  },
+  {
+    "module": "platformFees",
+    "file": "modules/platformFees.py",
+    "routeFiles": [
+      "routes_/platformFees.py"
+    ],
+    "storedProcedures": [
+      "sp_name",
+      "sp_platformFees",
+      "sp_platformFees_all",
+      "sp_platformFees_one"
+    ],
+    "observable": true,
+    "lines": 537
   },
   {
     "module": "posRewards",
@@ -1066,7 +1427,7 @@
       "sp_posRewardsDashboard"
     ],
     "observable": false,
-    "lines": 386
+    "lines": 396
   },
   {
     "module": "posSupportChat",
@@ -1139,6 +1500,14 @@
     "lines": 175
   },
   {
+    "module": "profileAvatar",
+    "file": "modules/profileAvatar.py",
+    "routeFiles": [],
+    "storedProcedures": [],
+    "observable": false,
+    "lines": 177
+  },
+  {
     "module": "profitabilityOptimizer",
     "file": "modules/profitabilityOptimizer.py",
     "routeFiles": [
@@ -1184,6 +1553,7 @@
       "routes_/pushNotification.py"
     ],
     "storedProcedures": [
+      "sp_notificationAudiences",
       "sp_payload",
       "sp_pushNotifications",
       "sp_pushNotifications_activeUsers",
@@ -1195,7 +1565,7 @@
       "sp_pushNotifications_resolveUsers"
     ],
     "observable": false,
-    "lines": 328
+    "lines": 447
   },
   {
     "module": "receiptLinks",
@@ -1217,7 +1587,7 @@
       "sp_registrationReminders"
     ],
     "observable": false,
-    "lines": 152
+    "lines": 153
   },
   {
     "module": "reservations",
@@ -1403,7 +1773,7 @@
       "sp_transactions_list"
     ],
     "observable": true,
-    "lines": 1585
+    "lines": 1611
   },
   {
     "module": "suppliers",
@@ -1465,7 +1835,7 @@
       "sp_transferEvidence"
     ],
     "observable": false,
-    "lines": 65
+    "lines": 104
   },
   {
     "module": "transfers",
@@ -1510,7 +1880,7 @@
       "sp_users_one_email"
     ],
     "observable": true,
-    "lines": 649
+    "lines": 651
   },
   {
     "module": "vending",
@@ -1555,7 +1925,7 @@
     ],
     "storedProcedures": [],
     "observable": true,
-    "lines": 209
+    "lines": 287
   },
   {
     "module": "walletTransactions",
@@ -1581,7 +1951,7 @@
       "sp_whatsapp_messages"
     ],
     "observable": false,
-    "lines": 77
+    "lines": 119
   },
   {
     "module": "whatsappAssistant",
@@ -1625,7 +1995,7 @@
       "sp_whatsapp_messages"
     ],
     "observable": true,
-    "lines": 643
+    "lines": 700
   },
   {
     "module": "whatsappEvidence",
@@ -1638,6 +2008,17 @@
     "lines": 119
   },
   {
+    "module": "whatsappMessageDeliveries",
+    "file": "modules/whatsappMessageDeliveries.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_whatsappAgentConversations",
+      "sp_whatsappMessageDeliveries"
+    ],
+    "observable": true,
+    "lines": 61
+  },
+  {
     "module": "whatsappReservations",
     "file": "modules/whatsappReservations.py",
     "routeFiles": [],
@@ -1646,10 +2027,11 @@
       "sp_demandSignals",
       "sp_locationHosts",
       "sp_reservationServices",
+      "sp_whatsappAgentConversations",
       "sp_whatsappCustomerRewards"
     ],
     "observable": true,
-    "lines": 573
+    "lines": 619
   },
   {
     "module": "workflowOrchestrator",

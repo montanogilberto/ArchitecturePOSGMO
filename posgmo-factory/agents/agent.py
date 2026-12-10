@@ -34,6 +34,7 @@ from agents.database_executor   import database_executor_agent
 from agents.backend             import backend_agent
 from agents.design_consistency  import design_consistency_agent
 from agents.fixer               import fixer_agent
+from agents.ui_scope            import FrontendScopeStage
 from agents.frontend            import frontend_agent
 from agents.feature_registry    import feature_registry_agent
 from agents.reviewer            import reviewer_agent
@@ -87,12 +88,21 @@ review_fix_loop = LoopAgent(
     ],
 )
 
-frontend_stage = RetryUntilUsable(
-    name="frontend_stage",
+frontend_llm_stage = RetryUntilUsable(
+    name="frontend_llm_stage",
     description="frontend_agent with bounded retries on empty output",
     sub_agents=[frontend_agent],
     output_key="frontend_artifacts",
     is_usable=has_frontend_files,
+)
+
+# Step 8 runs only for modules with a screen: a backend/data-only PRD (no list,
+# no detail, no frontend hints) gets frontend_artifacts={"skipped": true} and
+# no LLM call -- see agents/ui_scope.py.
+frontend_stage = FrontendScopeStage(
+    name="frontend_stage",
+    description="Skips frontend generation for modules whose PRD declares no UI",
+    sub_agents=[frontend_llm_stage],
 )
 
 # Step 10: deterministic hard gate -- pr_agent only actually runs (and can

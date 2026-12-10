@@ -1,0 +1,146 @@
+{
+  "module": "companyBranding",
+  "description": "Visual brand of each company, resolved by companyId instead of being fixed in the apps' CSS: colors, the single button shape, corner radii and font. One app can serve several companies and every company must look like itself; today the brand is written in each app's src/theme/variables.css, so a second company would show the first one's brand. The row holds typed values that the app sets as CSS custom properties; it never holds CSS, HTML, URLs or images. VERSIONS: a company has at most one 'draft' and one 'approved' row; approving a draft turns the previous approved row into 'retired', so editing never takes the live brand down and the history is kept. RESOLUTION: the app asks with action get for its session's companyId (or VITE_COMPANY_ID in a single-company deployment) and receives the approved brand or an empty object; empty, an error or a slow answer means the app keeps its built-in theme, and one company never receives another company's brand. The frontend never branches on a companyId to choose a style. WHY ITS OWN TABLE and not dbo.companyFeatures: that row is an on/off switch whose SP reads configJson with JSON_VALUE (NULL past 4000 characters), cannot CHECK a color, and has no draft/approved state; regenerating module companyFeature would also rewrite three live SPs used by SERVICE_COMPLETION_NOTICE. Do NOT alter dbo.companyFeatures, dbo.companies or their SPs. INTEGRATION (outside this module, by hand after the backend PR merges, listed here so nobody re-derives it): (1) seed the approved brand of companyId 1008 from its app icon: primaryColor #047857, successColor #15803D, infoColor #1D4ED8, fontName Inter, smallRadius 8, buttonRadius 12, cardRadius 16, modalRadius 20; seed NO row for companyId 1 until its owner approves one; (2) smartloans repo: a CompanyThemeProvider under UserProvider calls get through src/api/companyBrandingsApi.ts, caches the last answer per companyId, sets --ion-color-primary with its -rgb, -contrast, -shade and -tint (computed from the one hex) plus --app-radius-small, --app-radius-control, --app-radius-card, --app-radius-modal and --ion-font-family on document.documentElement, and removes them on logout or company switch; rename --gmo-radius-control and --gmo-radius-card to the --app-radius names and derive the --gmo-brand tints from --ion-color-primary; before login it uses the built-in theme, which equals the store icon; (3) POSVending: same provider once the company is selected; (4) app icon, splash and store assets stay build-time per app and are out of this module; (5) Agent_POSGMO: Frontend/company_visual_standards.json stays as design knowledge for agents and its runtime section points here. ACCEPTANCE: two companies with different approved brands render different button color and radius in the same build without a code change; a company without a brand renders exactly as today; a draft is never visible to customers; a color with insufficient contrast, a malformed color or an unknown font is refused with a Spanish message; a company admin cannot approve their own draft; a manager of one company cannot read the draft of another or write to it. DECIDED by the owner (2026-11-23): only the SmartLoans platform admin approves a brand (is_platform_admin: admin of companyId 1008); a company's own admin or manager only prepares drafts and gets 403 on approve. OPEN QUESTION for the owner: whether a company may offer dark colors (proposed: no, light theme only in this version). No money moves here.",
+  "fields": [
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 10,
+      "description": "draft | approved | retired, lower-case, CHECK constrained, default 'draft'. Set only by the SP actions, never taken from the request."
+    },
+    {
+      "name": "primaryColor",
+      "type": "string",
+      "required": true,
+      "max_length": 7,
+      "description": "Action color: main buttons, links, focus and active states. '#RRGGBB', exactly 7 characters, stored upper-case, CHECK constrained to hex digits. White text on it must reach 4.5:1 (validated by the module on save and approve)."
+    },
+    {
+      "name": "successColor",
+      "type": "string",
+      "required": false,
+      "max_length": 7,
+      "description": "Paid / approved / active. '#RRGGBB', exactly 7 characters, stored upper-case, CHECK constrained to hex digits. White text on it must reach 4.5:1 (validated by the module on save and approve). NULL = the app keeps its own theme value."
+    },
+    {
+      "name": "warningColor",
+      "type": "string",
+      "required": false,
+      "max_length": 7,
+      "description": "Pending. '#RRGGBB', exactly 7 characters, stored upper-case, CHECK constrained to hex digits. White text on it must reach 4.5:1 (validated by the module on save and approve). NULL = the app keeps its own theme value."
+    },
+    {
+      "name": "dangerColor",
+      "type": "string",
+      "required": false,
+      "max_length": 7,
+      "description": "Overdue / rejected / destructive. '#RRGGBB', exactly 7 characters, stored upper-case, CHECK constrained to hex digits. White text on it must reach 4.5:1 (validated by the module on save and approve). NULL = the app keeps its own theme value."
+    },
+    {
+      "name": "infoColor",
+      "type": "string",
+      "required": false,
+      "max_length": 7,
+      "description": "Informative, neutral-open states. '#RRGGBB', exactly 7 characters, stored upper-case, CHECK constrained to hex digits. White text on it must reach 4.5:1 (validated by the module on save and approve). NULL = the app keeps its own theme value."
+    },
+    {
+      "name": "fontName",
+      "type": "string",
+      "required": true,
+      "max_length": 30,
+      "description": "One of the fonts bundled by the apps: 'Inter' | 'System'. CHECK constrained, default 'Inter'. Never a URL."
+    },
+    {
+      "name": "smallRadius",
+      "type": "integer",
+      "required": true,
+      "description": "Small controls (default 8) in px, CHECK 0..32."
+    },
+    {
+      "name": "buttonRadius",
+      "type": "integer",
+      "required": true,
+      "description": "Text buttons and inputs: the company's ONE button shape (default 12) in px, CHECK 0..32 or exactly 999 for fully rounded buttons."
+    },
+    {
+      "name": "cardRadius",
+      "type": "integer",
+      "required": true,
+      "description": "Cards (default 16) in px, CHECK 0..32."
+    },
+    {
+      "name": "modalRadius",
+      "type": "integer",
+      "required": true,
+      "description": "Modals (default 20) in px, CHECK 0..32."
+    },
+    {
+      "name": "updatedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Staff user of the last change, taken from the signed session (claims sub), never from the request body. NULL for the migration seed. No FK: dbo.users has no primary key in the live DB (error 1776)."
+    },
+    {
+      "name": "approvedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Who approved it, from the signed session. NULL until approved, and for the migration seed."
+    },
+    {
+      "name": "approvedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC time of approval; NULL until approved."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the stored procedure: rows of one company are never returned for another."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "database": {
+    "tables": [
+      "dbo.companyBrandings"
+    ],
+    "storedProcedures": [
+      "dbo.sp_companyBrandings"
+    ],
+    "hints": [
+      "New table dbo.companyBrandings, PK companyBrandingId INT IDENTITY(1,1), companyId INT NOT NULL FK -> dbo.companies(companyId). No FK on updatedByUserId/approvedByUserId: dbo.users has no primary key.",
+      "Filtered UNIQUE index on (companyId) WHERE status = 'approved' and another on (companyId) WHERE status = 'draft'. Non-filtered index on companyId. The SP must be created with SET QUOTED_IDENTIFIER ON and SET ANSI_NULLS ON (filtered indexes fail otherwise, error 1934).",
+      "CHECK status IN ('draft','approved','retired'). CHECK every color column IS NULL OR (LEN(col) = 7 AND col LIKE '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]'); primaryColor NOT NULL. CHECK fontName IN ('Inter','System'). CHECK smallRadius, cardRadius, modalRadius BETWEEN 0 AND 32; buttonRadius BETWEEN 0 AND 32 OR buttonRadius = 999.",
+      "created_At / updated_at / approvedAt as DATETIME2, default SYSUTCDATETIME() on created_At; never GETDATE().",
+      "sp_companyBrandings is dispatched by a string @action = JSON_VALUE(@pjsonfile,'$.companyBrandings[0].action') with EXACTLY these actions: get | list | save_draft | approve | discard_draft. No integer CRUD scaffold. Every branch filters companyId = @companyId.",
+      "get: returns only the approved row's visual columns (no user ids, no draft, no id) as one JSON object, or {} when there is none. list: draft + approved + the last 10 retired of that company, newest first.",
+      "save_draft: insert or update the company's single draft (UPDLOCK, HOLDLOCK on companyId); upper-case the colors; status is always 'draft'. approve: takes companyBrandingId; it must be a draft of that companyId, else error 'draft_not_found'; in ONE transaction the current approved row becomes 'retired' FIRST, then the draft becomes 'approved' with approvedByUserId and approvedAt. discard_draft: draft becomes 'retired'. No DELETE.",
+      "Error messages in Spanish (es-MX). Script re-runnable; rollback script alongside."
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/companyBrandings",
+        "method": "POST",
+        "description": "Single action-dispatch route: body { companyBrandings: [{ action, companyId, ... }] } passed as ONE json_file dict to modules/companyBrandings.py -> dbo.sp_companyBrandings. AUTHORIZATION by action, before calling the SP, from the signed token and never from X-Company-Id: get needs no session (the app themes itself before the session loads; it returns visual values only) and takes rate_limit; list, save_draft and discard_draft need an admin or manager session of that companyId or a platform admin; approve needs a platform admin session (is_platform_admin). A body with more than one row or an unknown action is refused before the SP. updatedByUserId/approvedByUserId come from the token's sub. The module validates on save_draft and approve: hex format, fontName allow-list, radii range and WCAG contrast >= 4.5:1 of white text on each given color; a failure answers 400 with a Spanish message naming the field. save_draft, approve and discard_draft call log_audit. Values are data: never concatenated into CSS or SQL.",
+        "actions": [
+          "get",
+          "list",
+          "save_draft",
+          "approve",
+          "discard_draft"
+        ],
+        "requestSchema": "{ companyBrandings: [{ action: 'get'|'list'|'save_draft'|'approve'|'discard_draft', companyId: int, companyBrandingId?: int, primaryColor?: '#RRGGBB', successColor?, warningColor?, dangerColor?, infoColor?, fontName?, smallRadius?: int, buttonRadius?: int, cardRadius?: int, modalRadius?: int }] }",
+        "responseSchema": "jsonResult from the SP: get -> object ({} when the company has no approved brand); list -> array; save_draft/approve/discard_draft -> { companyBrandingId, status } or { error } with a Spanish message."
+      }
+    ]
+  }
+}

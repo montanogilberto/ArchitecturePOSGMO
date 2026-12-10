@@ -7,6 +7,7 @@ import json
 import os
 
 from google.adk.tools.tool_context import ToolContext
+from naming import pluralize
 
 
 # MUST agree with orchestrator.py's _REPO_ENV_VARS. This function runs after
@@ -51,8 +52,8 @@ def store_prd_context(module: str, plural: str, tool_context: ToolContext, paren
         "module": module,
         "plural": plural,
         "Module": Module,
-        "table": f"{Module}s",
-        "Table": f"{Module}s",
+        "table": pluralize(Module),
+        "Table": pluralize(Module),
         "id": f"{module}Id",
         "parent": parent,
         "Parent": Parent,

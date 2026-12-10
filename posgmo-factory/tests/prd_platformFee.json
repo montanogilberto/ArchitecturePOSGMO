@@ -1,0 +1,219 @@
+{
+  "module": "platformFee",
+  "description": "GMO Prestamos' own service fee, paid ONLY by the lender, one per loan (RFC-016 phase 3b, architecture D10). Amount = 5% of the loan principal + IVA 16% (e.g. $10,000 loan -> $500 + $80 = $580), charged off-session to the lender's saved card on GMO's own Stripe platform account when the loan contract is generated, BEFORE the lender sends the SPEI. It is GMO's revenue for its service (borrower network, loan documents, payment alerts/messages/calls for every installment, loan management in the app) — never loan money: the loan itself still moves only by direct SPEI lender->borrower and each installment borrower->lender (D1, non-custodial). Only the Stripe webhook may mark a fee PAID; funding (revealing the borrower CLABE / declaring the SPEI) stays blocked until PAID. If the loan is cancelled or expires before disbursement the fee is refunded automatically and in full; after disbursement it is never refunded, even on borrower default. The borrower and the Juridico product pay nothing to GMO. Every status change must also INSERT into paymentHistory (D16).",
+  "fields": [
+    {
+      "name": "loanId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "loans",
+      "fk_column": "loanId",
+      "description": "Loan this fee is charged for. UNIQUE — exactly one platform fee per loan."
+    },
+    {
+      "name": "lenderClientId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "clients",
+      "fk_column": "clientId",
+      "description": "The lender who pays the fee. The borrower never pays it and it is never deducted from the loan."
+    },
+    {
+      "name": "methodId",
+      "type": "integer",
+      "required": false,
+      "fk_table": "savedPaymentMethods",
+      "fk_column": "methodId",
+      "description": "The lender's saved card used for the charge (savedPaymentMethods, created via /automated-payments/setup-intent + save-method)."
+    },
+    {
+      "name": "baseAmount",
+      "type": "decimal",
+      "required": true,
+      "description": "Loan principal the fee is computed on (snapshot of loans.principalAmount at contract generation), decimal(18,2), positive."
+    },
+    {
+      "name": "feeRateBps",
+      "type": "integer",
+      "required": true,
+      "description": "Fee rate snapshot in basis points (integer): 500 = 5%. Stored so a future rate change never re-prices an existing fee."
+    },
+    {
+      "name": "feeAmount",
+      "type": "decimal",
+      "required": true,
+      "description": "ROUND(baseAmount * feeRateBps / 10000.0, 2), decimal(18,2). Computed in the SP, never sent by the app."
+    },
+    {
+      "name": "ivaRateBps",
+      "type": "integer",
+      "required": true,
+      "description": "IVA rate snapshot in basis points (integer): 1600 = 16%."
+    },
+    {
+      "name": "ivaAmount",
+      "type": "decimal",
+      "required": true,
+      "description": "ROUND(feeAmount * ivaRateBps / 10000.0, 2), decimal(18,2). Computed in the SP."
+    },
+    {
+      "name": "totalAmount",
+      "type": "decimal",
+      "required": true,
+      "description": "feeAmount + ivaAmount, decimal(18,2) — the amount charged to the card. Computed in the SP."
+    },
+    {
+      "name": "currency",
+      "type": "string",
+      "required": true,
+      "max_length": 3,
+      "description": "ISO currency code, defaults to 'mxn'."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "Allowed values: PENDING, PAID, FAILED, REFUND_PENDING, REFUNDED. Defaults to PENDING on create. PAID and REFUNDED are set ONLY from the verified Stripe webhook."
+    },
+    {
+      "name": "stripePaymentIntentId",
+      "type": "string",
+      "required": false,
+      "max_length": 100,
+      "description": "Stripe PaymentIntent (pi_*) of the charge. UNIQUE when not null."
+    },
+    {
+      "name": "stripeRefundId",
+      "type": "string",
+      "required": false,
+      "max_length": 100,
+      "description": "Stripe Refund (re_*) when the fee is refunded."
+    },
+    {
+      "name": "failureReason",
+      "type": "string",
+      "required": false,
+      "max_length": 300,
+      "description": "Stripe decline / authentication_required detail when the off-session charge did not succeed. Never card data."
+    },
+    {
+      "name": "chargedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "When the off-session charge was attempted."
+    },
+    {
+      "name": "paidAt",
+      "type": "datetime",
+      "required": false,
+      "description": "When the webhook confirmed payment_intent.succeeded."
+    },
+    {
+      "name": "refundedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "When the webhook confirmed charge.refunded."
+    },
+    {
+      "name": "cfdiUuid",
+      "type": "string",
+      "required": false,
+      "max_length": 36,
+      "description": "UUID (folio fiscal) of the CFDI invoice issued for the fee. Empty until invoicing is defined (RFC-016 open question)."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId — injected automatically by stored procedures."
+    },
+    {
+      "parentModule": "loans",
+      "cardinality": "1:1",
+      "notes": "One platform fee per loan."
+    },
+    {
+      "parentModule": "clients",
+      "cardinality": "1:N",
+      "notes": "lenderClientId references clients; a lender accumulates one fee per loan they fund."
+    },
+    {
+      "parentModule": "savedPaymentMethods",
+      "cardinality": "1:N",
+      "notes": "The saved card the fee was charged to."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "payment_methods": [
+    "card"
+  ],
+  "has_list_view": true,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/platform-fees",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "List Layout",
+    "components": [
+      {
+        "step": 1,
+        "name": "PlatformFeeListStep",
+        "description": "Admin list, newest first: loanId, lender name, baseAmount, feeAmount + ivaAmount = totalAmount (MXN), status chip (PENDING amber / PAID green / FAILED red / REFUND_PENDING purple / REFUNDED gray), paidAt or refundedAt. IonSelect filter by status. Totals row: sum of totalAmount for PAID minus REFUNDED (GMO's fee revenue). Never shows card data beyond brand + last4. Uses IonInfiniteScroll for paging (20 rows per page) like the other list pages."
+      }
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/platformFees/charge",
+        "method": "POST",
+        "description": "Called by the backend at loan-contract generation (the same step that creates the FUNDING paymentIntent with expiresAt = signing + 5 days, RFC-002), never by the app. Body { companyId, loanId, lenderClientId }. Creates the PENDING row (SP computes amounts from loans.principalAmount), then stripe.PaymentIntent.create(amount=totalAmount in centavos, currency='mxn', customer, payment_method=lender's default saved card, off_session=True, confirm=True, metadata={type:'platform_fee', loanId, lenderClientId, companyId}, idempotency_key='platform_fee:{companyId}:{loanId}'). Stores stripePaymentIntentId + chargedAt. On authentication_required or card decline: keeps PENDING, stores failureReason, pushes the lender 'Confirma el pago de tu comisión'. Idempotent per loanId: a second call returns the existing row."
+      },
+      {
+        "path": "/platformFees/client-secret",
+        "method": "POST",
+        "description": "REQUIRED endpoint (route + module function must exist). For the lender's own PENDING fee only (check lenderClientId against the session client): returns the PaymentIntent client_secret so the app can confirm it on-session (3-D Secure / retry with another saved card). Never marks anything PAID. Body { companyId, loanId, lenderClientId }; reads the row via sp_platformFees action 'by_loan', then stripe.PaymentIntent.retrieve(stripePaymentIntentId).client_secret."
+      },
+      {
+        "path": "/platformFees/webhook",
+        "method": "POST",
+        "description": "Internal glue called from the existing verified /stripe/webhook handler (modules/stripe_payments.py) when event metadata.type == 'platform_fee': payment_intent.succeeded -> PAID + paidAt; payment_intent.payment_failed -> FAILED + failureReason; charge.refunded -> REFUNDED + refundedAt. Not exposed to the app; requires the webhook endpoint to also subscribe to charge.refunded."
+      },
+      {
+        "path": "/platformFees/refund",
+        "method": "POST",
+        "description": "Body { companyId, loanId, reason }. Allowed only while the loan has NOT been disbursed — checked by sp_platformFees action 'request_refund' (never raw SQL from the module). PAID -> stripe.Refund.create(payment_intent, idempotency_key='platform_fee_refund:{companyId}:{loanId}') -> REFUND_PENDING (+ stripeRefundId); PENDING/FAILED -> cancel the PaymentIntent and mark REFUNDED without a refund (nothing was charged). Called automatically by the paymentIntents expire_due scheduler job (main.py, every 6 h) for each expired FUNDING intent, and by loan cancellation before disbursement. Pushes the lender."
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.platformFees"
+    ],
+    "storedProcedures": [
+      "dbo.sp_platformFees",
+      "dbo.sp_platformFees_all",
+      "dbo.sp_platformFees_one"
+    ],
+    "hints": [
+      "UNIQUE constraint on (companyId, loanId) — one platform fee per loan. Filtered UNIQUE index on stripePaymentIntentId WHERE stripePaymentIntentId IS NOT NULL.",
+      "Money columns (baseAmount, feeAmount, ivaAmount, totalAmount) decimal(18,2). Rates are INT basis points: feeRateBps, ivaRateBps. CHECK baseAmount > 0, feeAmount >= 0, ivaAmount >= 0, totalAmount = feeAmount + ivaAmount.",
+      "Create (action 1) receives only loanId + lenderClientId (+ methodId): the SP reads loans.principalAmount as baseAmount, sets feeRateBps = 500 and ivaRateBps = 1600, and computes feeAmount = ROUND(baseAmount*feeRateBps/10000.0, 2), ivaAmount = ROUND(feeAmount*ivaRateBps/10000.0, 2), totalAmount = feeAmount + ivaAmount. The app or caller never sends amounts.",
+      "Status machine: PENDING -> PAID | FAILED; FAILED -> PENDING (retry) | REFUNDED (cancelled, nothing charged); PENDING -> REFUNDED (cancelled before any charge); PAID -> REFUND_PENDING -> REFUNDED. Any other transition returns an error. PAID -> REFUND_PENDING must fail if the loan has a CONFIRMED dbo.fundingTransactions row (no refund after disbursement).",
+      "Every status change must INSERT a row into dbo.paymentHistory (subjectType='FEE', subjectId=platformFeeId, oldStatus, newStatus, actorUserId, reason) inside the same transaction — paymentHistory is append-only. The existing CHECK constraint CK_paymentHistory_subjectType only allows ('FUNDING','PAYMENT'): ALTER it to ('FUNDING','PAYMENT','FEE') in the same script (subjectType is nvarchar(10), 'FEE' fits). Use EXACTLY this column list (live schema): INSERT INTO dbo.paymentHistory (companyId, subjectType, subjectId, oldStatus, newStatus, actorUserId, reason, created_At) VALUES (@companyId, 'FEE', @platformFeeId, @oldStatus, @newStatus, @actorUserId, @reason, GETDATE()). companyId is NOT NULL; the audit column is created_At (capital A) — there is no createdAt column.",
+      "Extra action 'by_loan': returns the fee row for (companyId, loanId) — used by the funding gate.",
+      "Extra action 'mark_webhook': (stripePaymentIntentId, newStatus, failureReason | stripeRefundId) -> looks the row up by stripePaymentIntentId; idempotent (re-delivering the same event is a no-op, not an error).",
+      "Funding gate (cross-module, must be wired in the existing SPs, not only in the UI): sp_bankAccountsLifecycle action 'reveal_counterparty' for the borrower CLABE and sp_fundingTransactions action 1 (declare) must return an error 'La comisión de la plataforma no está pagada' unless dbo.platformFees for that loan has status = 'PAID'.",
+      "Never store or log card numbers, CVV, client_secret or full Stripe objects — only pi_/re_ ids, brand/last4 via methodId.",
+      "Extra action 'request_refund': (loanId, reason) -> the SP itself checks dbo.fundingTransactions for a CONFIRMED row on that loan and returns an error if found (no refund after disbursement); otherwise returns the row (with stripePaymentIntentId and status) so the backend can call Stripe. The backend module must NEVER query tables directly — every read and check goes through EXEC [dbo].[sp_platformFees*] @pjsonfile.",
+      "Audit columns follow the standard: created_At and updated_at (DATETIME, not DATETIME2)."
+    ]
+  }
+}

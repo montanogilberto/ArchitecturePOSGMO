@@ -1,0 +1,147 @@
+{
+  "module": "customerReferenceConsent",
+  "description": "APPEND-ONLY answer of a personal reference, by their own link (reached by WhatsApp or SMS) or by the assistant's call: knows the client or not, whether the relationship matches, or asked not to be contacted again.",
+  "fields": [
+    {
+      "name": "customerReferenceId",
+      "type": "integer",
+      "required": true,
+      "description": "Reference.",
+      "fk_table": "customerReferences",
+      "fk_column": "customerReferenceId"
+    },
+    {
+      "name": "clientId",
+      "type": "integer",
+      "required": true,
+      "description": "Titular (copied from the reference, for the company/client filters).",
+      "fk_table": "clients",
+      "fk_column": "clientId"
+    },
+    {
+      "name": "response",
+      "type": "string",
+      "required": true,
+      "description": "CONFIRMED (knows the client and the relationship matches), MISMATCH (knows the client, other relationship), DOES_NOT_KNOW or OPTED_OUT.",
+      "max_length": 14
+    },
+    {
+      "name": "statedRelationshipCode",
+      "type": "string",
+      "required": false,
+      "description": "What the reference said: FAMILY, FRIEND, WORK, NEIGHBOR or OTHER. NULL for DOES_NOT_KNOW and OPTED_OUT.",
+      "max_length": 12
+    },
+    {
+      "name": "channel",
+      "type": "string",
+      "required": true,
+      "description": "WEB_LINK (page reached by WhatsApp or SMS) or VOICE_CALL.",
+      "max_length": 12
+    },
+    {
+      "name": "noticeVersion",
+      "type": "string",
+      "required": true,
+      "description": "Version of the privacy notice shown or read to the person (no legalDocumentVersions table exists live).",
+      "max_length": 40
+    },
+    {
+      "name": "providerRef",
+      "type": "string",
+      "required": false,
+      "description": "Twilio call SID for VOICE_CALL. Never a phone.",
+      "max_length": 64
+    },
+    {
+      "name": "optOutPhoneHash",
+      "type": "string",
+      "required": false,
+      "description": "Only for OPTED_OUT: the reference's phoneHash (HMAC), so no client of the company can name that phone again. Never the phone.",
+      "max_length": 64
+    },
+    {
+      "name": "respondedAt",
+      "type": "datetime",
+      "required": true,
+      "description": "UTC."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the SPs. The route must take it from the signed token."
+    },
+    {
+      "parentModule": "clients",
+      "cardinality": "1:N",
+      "notes": "clients.companyId is nullable live; the SP must reject a client whose companyId is NULL or different."
+    },
+    {
+      "parentModule": "customerReference",
+      "cardinality": "1:N",
+      "notes": "One reference, many answers."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": true,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/customerReferenceConsent-admin",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "Read-only List + Review Page",
+    "components": [
+      {
+        "step": 1,
+        "name": "CustomerReferenceConsentListStep",
+        "description": "Lista es-MX con filtro, PageLoading en la primera carga (nunca ceros), spinner y boton bloqueado en cada accion, recarga al reentrar y solo tokens de tema. Sin edicion ni borrado de filas."
+      }
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/customerReferenceConsents",
+        "method": "POST",
+        "description": "APPEND-ONLY answer given by a reference through their own link: notice version seen, accepted, declined or opted out.",
+        "requestSchema": "{\"customerReferenceConsents\":[{\"action\":\"respond\"}]}",
+        "responseSchema": "{\"customerReferenceConsents\":[]} or {\"error\":\"...\"}",
+        "actions": [
+          "respond",
+          "record_call",
+          "is_opted_out",
+          "list"
+        ]
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.customerReferenceConsents"
+    ],
+    "storedProcedures": [
+      "dbo.sp_customerReferenceConsents"
+    ],
+    "hints": [
+      "APPEND-ONLY: no update, no delete. One row per answer; a reference answers once (second answer = error ALREADY_ANSWERED).",
+      "respond (WEB_LINK): {invitationTokenHash, response, statedRelationshipCode?, noticeVersion}. Consumes the token of an INVITED, unexpired reference with UPDLOCK and, in the SAME transaction, moves customerReferences: CONFIRMED -> CONFIRMED; MISMATCH and DOES_NOT_KNOW -> DECLINED; OPTED_OUT -> WITHDRAWN. Unknown, used or expired token: one answer, code LINK_INVALID (410).",
+      "The SP decides CONFIRMED vs MISMATCH: the module sends what the person said (KNOWS + statedRelationshipCode, DOES_NOT_KNOW, OPTED_OUT) and the SP compares statedRelationshipCode with customerReferences.relationshipCode. The module never decides it.",
+      "record_call (VOICE_CALL, worker key only): {companyId, customerReferenceId, callSid, response, statedRelationshipCode?, noticeVersion}; same transitions; the reference must be INVITED.",
+      "is_opted_out: {companyId, phoneHash} -> {optedOut: bool}. sp_customerReferences create refuses a phoneHash with an OPTED_OUT row in the company (code OPTED_OUT, 409).",
+      "Columns: companyId INT NOT NULL; CHECK response IN ('CONFIRMED','MISMATCH','DOES_NOT_KNOW','OPTED_OUT'); CHECK channel IN ('WEB_LINK','VOICE_CALL'); CHECK statedRelationshipCode NULL or one of the 5 codes; CHECK optOutPhoneHash IS NOT NULL only when response='OPTED_OUT'. UNIQUE (customerReferenceId). Index (companyId, optOutPhoneHash) WHERE optOutPhoneHash IS NOT NULL.",
+      "list: {companyId, clientId} -> the client's answers, newest first (ids, response, channel, respondedAt only).",
+      "Unique-key violation: the CATCH first runs IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END;",
+      "REFERENCES becomes VERIFIED with 2 CONFIRMED references (user 2026-12-10); counted from customerReferences.status by the facade and sp_customerVerificationEvidences.",
+      "SWITCH: nothing is sent and no link works while dbo.companyFeatures 'reference_contact' is not enabled for 1008 (missing row = off). The notice and the message text need [ABOGADO] approval before turning it on.",
+      "OBSERVABILITY (Core Rule 6): log_audit on every answer with ids, response and channel only; log_application SECURITY event on a rejected token, without the token.",
+      "SECURITY (manual review after generation): company and actor come from the signed token or the worker key, never from the body. Return 404 for another company's row. Never log PII, phone, name, tokens or payload bodies."
+    ]
+  }
+}

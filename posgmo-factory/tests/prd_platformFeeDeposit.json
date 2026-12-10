@@ -1,0 +1,199 @@
+{
+  "module": "platformFeeDeposit",
+  "description": "Deposits the collection provider reports in GMO Prestamos' own account, received through a lender's fee CLABE (RFC draft smartLoans/docs/rfc-borrador-comision-clabe-unica.md; D23 approved by the user 2026-12-10). It matches each deposit to one connection fee (dbo.platformFeeTransfers). D23 is the ONLY exception to D5: in mode 'auto' the system may mark GMO's own fee PAID when the authenticated deposit meets every rule; anything else waits in REVIEW for a person. In mode 'shadow' it only records which fee it would have confirmed. A deposit never touches loans, loanPayments, fundingTransactions, paymentIntents or walletTransactions, is never applied partially and never becomes a balance. Returning money takes two people and happens outside this backend.",
+  "fields": [
+    {
+      "name": "provider",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "fintoc | stp | mock."
+    },
+    {
+      "name": "providerTransferId",
+      "type": "string",
+      "required": true,
+      "max_length": 60,
+      "description": "The provider's transfer id. Unique with provider: the same deposit is never applied twice."
+    },
+    {
+      "name": "lenderFeeClabeId",
+      "type": "integer",
+      "required": false,
+      "fk_table": "lenderFeeClabes",
+      "fk_column": "lenderFeeClabeId",
+      "description": "CLABE that received it. Null when unknown."
+    },
+    {
+      "name": "platformFeeTransferId",
+      "type": "integer",
+      "required": false,
+      "fk_table": "platformFeeTransfers",
+      "fk_column": "platformFeeTransferId",
+      "description": "Fee this deposit paid. Set only when MATCHED."
+    },
+    {
+      "name": "suggestedPlatformFeeTransferId",
+      "type": "integer",
+      "required": false,
+      "fk_table": "platformFeeTransfers",
+      "fk_column": "platformFeeTransferId",
+      "description": "Shadow mode: the fee the rules would have confirmed."
+    },
+    {
+      "name": "amountMXN",
+      "type": "decimal",
+      "required": true,
+      "description": "Exact amount, converted from integer cents without float."
+    },
+    {
+      "name": "claveRastreo",
+      "type": "string",
+      "required": false,
+      "max_length": 40,
+      "description": "SPEI tracking key."
+    },
+    {
+      "name": "referenceCode",
+      "type": "string",
+      "required": false,
+      "max_length": 7,
+      "description": "Numeric SPEI reference typed by the payer."
+    },
+    {
+      "name": "payerBankName",
+      "type": "string",
+      "required": false,
+      "max_length": 100,
+      "description": "Sending bank."
+    },
+    {
+      "name": "payerClabeLast4",
+      "type": "string",
+      "required": false,
+      "max_length": 4,
+      "description": "Last 4 digits only; the payer's full CLABE is never stored."
+    },
+    {
+      "name": "payerMatchesKyc",
+      "type": "boolean",
+      "required": false,
+      "description": "Whether the payer's name matches the lender's KYC (computed in Python, modules/holderMatch). The name itself is never stored."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "REVIEW | MATCHED | RETURN_PENDING | RETURNED."
+    },
+    {
+      "name": "reviewReason",
+      "type": "string",
+      "required": false,
+      "max_length": 40,
+      "description": "AMOUNT | AMBIGUOUS | PAYER | NO_OPEN_FEE | UNKNOWN_CLABE | SHADOW."
+    },
+    {
+      "name": "resolvedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Person who assigned a deposit in REVIEW. Null when the system matched it."
+    },
+    {
+      "name": "returnPreparedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "First person of a return."
+    },
+    {
+      "name": "returnAuthorizedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Second person of a return; must differ from the first."
+    },
+    {
+      "name": "depositedAt",
+      "type": "datetime",
+      "required": true,
+      "description": "When the provider received it (UTC)."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the stored procedure."
+    },
+    {
+      "parentModule": "lenderFeeClabes",
+      "cardinality": "1:N",
+      "notes": "Deposits received by a lender's CLABE. prd_lenderFeeClabe.json is built first."
+    },
+    {
+      "parentModule": "platformFeeTransfers",
+      "cardinality": "1:1",
+      "notes": "At most one MATCHED deposit per fee."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": true,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/platform-fee-deposits",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "List Layout",
+    "components": [
+      {
+        "step": 1,
+        "name": "PlatformFeeDepositListStep",
+        "description": "Staff queue of deposits, REVIEW first: amount, date, reference, sending bank, reason in plain Spanish and the suggested fee. 'Asignar a comisión' and 'Preparar devolución'; a different user sees 'Autorizar devolución'. Confirmations follow the no-alert rule. Every button shows a spinner and is disabled while in flight; a first load never shows an empty queue before the request ends."
+      }
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/platformFeeDeposits",
+        "method": "POST",
+        "description": "Single action route: { platformFeeDeposits: [{ action, ... }] } passed as ONE json_file dict to the module. The actor comes from the signed session. assign, prepare_return, authorize_return and list: company admin/manager who is not a party to the fee's loan or request. register and mark_returned are backend-internal (signed provider webhook and reconciliation job): the route refuses them for every caller, worker key included. The webhook route itself is hand-written (payments exception) and not generated here. Never log CLABEs, names, claves, amounts per person or the webhook body.",
+        "actions": [
+          "register",
+          "assign",
+          "prepare_return",
+          "authorize_return",
+          "mark_returned",
+          "list"
+        ],
+        "requestSchema": "{ platformFeeDeposits: [{ action, companyId, platformFeeDepositId?, platformFeeTransferId?, status? }] }"
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.platformFeeDeposits"
+    ],
+    "storedProcedures": [
+      "dbo.sp_platformFeeDeposits"
+    ],
+    "hints": [
+      "sp_platformFeeDeposits is an ACTION_ROUTER SP on a string @action with EXACTLY: register | assign | prepare_return | authorize_return | mark_returned | list. No generic CRUD, no _all/_one.",
+      "Do NOT recreate or alter dbo.platformFeeTransfers, dbo.lenderFeeClabes or dbo.paymentHistory. A hand-written migration adds platformFeeTransfers.lenderFeeClabeId INT NULL and confirmationSource NVARCHAR(20) NULL (MANUAL | PROVIDER) before this SP runs.",
+      "amountMXN DECIMAL(10,2), CHECK > 0. CHECK on provider, status and reviewReason with the values in the field descriptions; status <> 'MATCHED' OR platformFeeTransferId IS NOT NULL; returnAuthorizedByUserId IS NULL OR returnAuthorizedByUserId <> returnPreparedByUserId. No FK to dbo.users (that table has no primary key): store the userId as plain INT.",
+      "Indexes: UNIQUE (provider, providerTransferId); filtered UNIQUE (platformFeeTransferId) WHERE platformFeeTransferId IS NOT NULL; (companyId, status, depositedAt).",
+      "register: inputs mode ('shadow' | 'auto'; anything else behaves as 'shadow'), provider, providerTransferId, lenderFeeClabeId?, amountMXN, claveRastreo?, referenceCode?, payerBankName?, payerClabeLast4?, payerMatchesKyc?, depositedAt. Idempotent: if (provider, providerTransferId) exists it returns that row and writes nothing, also when two calls race.",
+      "register matching, all required: (1) the CLABE belongs to the company, else UNKNOWN_CLABE; (2) the lender has a fee in PENDING, DECLARED, ESCALATED or REJECTED with lenderFeeClabeId = this CLABE, else NO_OPEN_FEE; (3) totalAmount = amountMXN to the cent, else AMOUNT; (4) exactly one such fee, or exactly one whose referenceCode equals the deposit's, else AMBIGUOUS; (5) payerMatchesKyc = 1, else PAYER (NULL counts as no).",
+      "register outcome: in 'shadow', or when a rule fails, insert REVIEW with its reviewReason (SHADOW when all passed, with suggestedPlatformFeeTransferId). In 'auto' with every rule met, ONE transaction: lock the fee row (UPDLOCK, HOLDLOCK), re-check its status, insert the deposit MATCHED, update the fee to PAID (paidAt, confirmationSource 'PROVIDER', confirmedByUserId NULL, lockVersion + 1) and insert dbo.paymentHistory (subjectType 'FEE', actorUserId NULL, reason with the deposit id). If the fee changed meanwhile, insert REVIEW NO_OPEN_FEE. The answer says whether a fee became PAID, so Python sends the push once.",
+      "assign: inputs platformFeeDepositId, platformFeeTransferId, actorUserId. REVIEW -> MATCHED only if the fee is the same company and the same lender as the CLABE, in PENDING, DECLARED, ESCALATED or REJECTED, with the exact amount. Same transaction as above with confirmationSource 'MANUAL', confirmedByUserId and resolvedByUserId = actorUserId. Refuse the lender, the borrower and an unknown user (same check as sp_platformFeeTransfers.confirm).",
+      "prepare_return: REVIEW -> RETURN_PENDING, returnPreparedByUserId. authorize_return: RETURN_PENDING only, a different user, sets returnAuthorizedByUserId and keeps the status. Both refuse the parties. mark_returned: the provider reports the return -> RETURNED from any status; it never changes the fee, and answers feeWasPaid so staff are alerted.",
+      "list: filter by status, REVIEW first, newest first. Includes the lender's id and the suggested fee; never a full CLABE.",
+      "Errors as JSON {\"error\",\"code\"} in Spanish (es-MX), codes VALIDATION | NOT_FOUND | CONFLICT. Every check before BEGIN TRANSACTION; COMMIT before the result SELECT; SET XACT_ABORT ON. CATCH: rollback, then IF ERROR_NUMBER() IN (2601, 2627) EXEC dbo.sp_duplicateKeyError and RETURN, else a fixed message. Never return ERROR_MESSAGE()."
+    ]
+  }
+}

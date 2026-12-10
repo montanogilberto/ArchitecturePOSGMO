@@ -94,5 +94,11 @@
   "patternName": "Stripe Fee Transparency + Net Crediting",
   "description": "Every card payment screen shows the Stripe MX commission (3.6% + $3 MXN + IVA 16%) and the resulting net before confirming; the wallet is credited the REAL net (backend reads the charge's balance_transaction; formula is preview/fallback). Receipts, success messages and pushes report paid/fee/net, and the /confirm response returns feeMXN + netCreditedMXN.",
   "implementationExample": "const stripeFee = (m)=> m>0 ? (m*0.036+3)*1.16 : 0; // preview only — backend balance_transaction is truth"
+ },
+ {
+  "patternId": "visual_standard_by_company",
+  "patternName": "Visual Standard Resolved by companyId (Tokens Only)",
+  "description": "Colors, button shape, radii and font belong to the company, not to the page. They are keyed by companyId in Frontend/company_visual_standards.json (get_visual_standard). Pages consume theme tokens only: var(--ion-color-*), var(--app-radius-control|small|card|modal, fallback), --ion-font-family. Never a literal brand hex, radius or font-family (literals only as var() fallback; 0, 50% and 999px allowed), never shape=\"round\" on a text button, never uppercase buttons, never branch on a companyId for styling. One shape per company; semantic colors keep one meaning and always show a label; contrast >= 4.5:1. Overrides patterns copied from older pages.",
+  "implementationExample": ".offer-card{border-radius:var(--app-radius-card,16px);color:var(--ion-color-primary)}  <IonButton expand=\"block\">Ver ofertas</IonButton>  /* shape and color come from the company theme */"
  }
 ]

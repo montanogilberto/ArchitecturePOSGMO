@@ -12,7 +12,10 @@ from __future__ import annotations
 from enum import Enum
 from typing import List, Optional
 
+import re
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from naming import pluralize
 
 
 # ---------------------------------------------------------------------------
@@ -98,6 +101,24 @@ class PRDEndpoint(_StrictPRDModel):
     description: Optional[str] = None
     requestSchema: Optional[str] = None
     responseSchema: Optional[str] = None
+    actions: List[str] = Field(
+        default_factory=list,
+        description=(
+            "Named string actions this endpoint dispatches on (state-machine modules, "
+            "e.g. ['declare','confirm','reject']). Declaring any makes the decision gate "
+            "choose backend_pattern ACTION_ROUTER: one SP, one POST route, string @action."
+        ),
+    )
+
+    @field_validator("actions")
+    @classmethod
+    def actions_are_identifiers(cls, v: List[str]) -> List[str]:
+        bad = [a for a in v if not re.fullmatch(r"[a-z][a-z0-9_]*", a or "")]
+        if bad:
+            raise ValueError(f"actions must be snake_case identifiers, got {bad}")
+        if len(set(v)) != len(v):
+            raise ValueError(f"actions must be unique, got {v}")
+        return v
 
 
 class PRDFrontendComponent(_StrictPRDModel):
@@ -276,7 +297,7 @@ class SpecificationJSON(BaseModel):
     @model_validator(mode="after")
     def enforce_naming_standards(self) -> "SpecificationJSON":
         m = self.module       # singular e.g. "supplier"
-        plural = f"{m}s"      # simple plural e.g. "suppliers"
+        plural = pluralize(m)  # e.g. "suppliers", "addresses"
 
         # ── SP naming: always plural ────────────────────────────────────────
         self.db.sp_prefix = f"sp_{plural}"

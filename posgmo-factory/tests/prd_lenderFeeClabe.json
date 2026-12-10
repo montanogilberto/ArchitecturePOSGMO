@@ -1,0 +1,131 @@
+{
+  "module": "lenderFeeClabe",
+  "description": "One permanent virtual CLABE per lender, used ONLY to pay GMO Prestamos' own connection fee (RFC draft smartLoans/docs/rfc-borrador-comision-clabe-unica.md; D23 approved by the user 2026-12-10). Every CLABE points to GMO's account at the collection provider: it is not the lender's account and holds no balance of theirs. It identifies who paid the fee. It is never used for loan money (funding, installments, payoffs) and never shown to a borrower (D1). Created the first time a lender generates a fee and reused for all their later fees.",
+  "fields": [
+    {
+      "name": "lenderClientId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "clients",
+      "fk_column": "clientId",
+      "description": "Lender who pays their fees to this CLABE. From the session, never from the body."
+    },
+    {
+      "name": "companyPaymentAccountId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "companyPaymentAccounts",
+      "fk_column": "companyPaymentAccountId",
+      "description": "GMO's receiving account (purpose 'platform_fee', ACTIVE and verified) behind the CLABE."
+    },
+    {
+      "name": "provider",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "fintoc | stp | mock."
+    },
+    {
+      "name": "providerAccountNumberId",
+      "type": "string",
+      "required": false,
+      "max_length": 60,
+      "description": "The provider's id of the CLABE. Null only while status is PENDING."
+    },
+    {
+      "name": "externalRef",
+      "type": "string",
+      "required": true,
+      "max_length": 36,
+      "description": "Opaque GUID sent to the provider instead of any personal data or clientId."
+    },
+    {
+      "name": "clabe",
+      "type": "string",
+      "required": false,
+      "max_length": 18,
+      "description": "18 digits. Null only while PENDING. Never logged."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 10,
+      "description": "PENDING | ACTIVE | DISABLED."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the stored procedure."
+    },
+    {
+      "parentModule": "clients",
+      "cardinality": "1:N",
+      "notes": "At most one PENDING or ACTIVE CLABE per lender and provider; DISABLED ones stay as history."
+    },
+    {
+      "parentModule": "companyPaymentAccounts",
+      "cardinality": "1:N",
+      "notes": "GMO's receiving account."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": true,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/lender-fee-clabes",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "List Layout",
+    "components": [
+      {
+        "step": 1,
+        "name": "LenderFeeClabeListStep",
+        "description": "Staff list: lender id, provider, last 4 digits of the CLABE and status. Never the full CLABE. No create or edit. The lender sees their CLABE in the existing hand-built fee sheet, not here."
+      }
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/lenderFeeClabes",
+        "method": "POST",
+        "description": "Single action route: { lenderFeeClabes: [{ action, ... }] } passed as ONE json_file dict to the module. The actor comes from the signed session. list and disable: company admin/manager. reserve, activate and by_clabe are backend-internal: the route refuses them for every caller, worker key included. The provider call happens in Python between reserve and activate, never inside a SQL transaction.",
+        "actions": [
+          "reserve",
+          "activate",
+          "by_clabe",
+          "disable",
+          "list"
+        ],
+        "requestSchema": "{ lenderFeeClabes: [{ action, companyId, lenderFeeClabeId?, status? }] }"
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.lenderFeeClabes"
+    ],
+    "storedProcedures": [
+      "dbo.sp_lenderFeeClabes"
+    ],
+    "hints": [
+      "sp_lenderFeeClabes is an ACTION_ROUTER SP on a string @action with EXACTLY: reserve | activate | by_clabe | disable | list. No generic CRUD, no _all/_one.",
+      "externalRef is UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID(), UNIQUE. clabe is NVARCHAR(18).",
+      "CHECK: provider IN ('fintoc','stp','mock'); status IN ('PENDING','ACTIVE','DISABLED'); status = 'PENDING' OR (clabe IS NOT NULL AND providerAccountNumberId IS NOT NULL); clabe IS NULL OR (LEN(clabe) = 18 AND clabe NOT LIKE '%[^0-9]%').",
+      "Indexes: filtered UNIQUE (companyId, lenderClientId, provider) WHERE status IN ('PENDING','ACTIVE'); filtered UNIQUE (clabe) WHERE clabe IS NOT NULL; filtered UNIQUE (provider, providerAccountNumberId) WHERE providerAccountNumberId IS NOT NULL.",
+      "reserve: inputs lenderClientId, provider. Idempotent: returns the lender's PENDING or ACTIVE row if it exists, else inserts PENDING using the company's ACTIVE verified companyPaymentAccounts row with purpose 'platform_fee' (NOT_FOUND without one). Two simultaneous calls end in one row: the caller retries the same externalRef at the provider as idempotency key.",
+      "activate: inputs lenderFeeClabeId, providerAccountNumberId, clabe. PENDING -> ACTIVE. Repeating it with the same values answers the same row; different values -> CONFLICT. A CLABE is never updated (D18).",
+      "by_clabe: input clabe. Returns lenderFeeClabeId, companyId, lenderClientId, provider, status, also when DISABLED (a lender may have it saved in their bank). It is the only action without @companyId: the webhook learns the company from here.",
+      "disable: ACTIVE -> DISABLED. list: never returns the full clabe, only RIGHT(clabe, 4) AS clabeLast4.",
+      "Errors as JSON {\"error\",\"code\"} in Spanish (es-MX), codes VALIDATION | NOT_FOUND | CONFLICT. Every check before BEGIN TRANSACTION; COMMIT before the result SELECT; SET XACT_ABORT ON. CATCH: rollback, then IF ERROR_NUMBER() IN (2601, 2627) EXEC dbo.sp_duplicateKeyError and RETURN, else a fixed message. Never return ERROR_MESSAGE()."
+    ]
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "module": "agentCompanySetting",
+  "description": "Per-company settings for one AI agent of the platform catalog (dbo.agents): how the agent introduces itself for that business (displayName) and short behavior notes from the business (extraInstructions: tone, topics to avoid, who to hand off to). One row per (companyId, agentId). extraInstructions are BEHAVIOR notes only, never business data: prices, hours, address and promotions already live in businessInfo, promotions and related tables and the agent reads them from there, so the base prompt stays free of any one company's data. Edited from the POS by an admin or manager of that company; read by LoanAgents_SmartLoans through the backend with X-Worker-Key to add the notes to the agent's context. A missing row means the agent uses its defaults.",
+  "fields": [
+    {
+      "name": "agentId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "agents",
+      "fk_column": "agentId",
+      "description": "Agent these settings apply to."
+    },
+    {
+      "name": "displayName",
+      "type": "string",
+      "required": false,
+      "max_length": 80,
+      "description": "How the agent presents itself to this company's customers, e.g. 'Lupita de Lavandería GMO'. NULL = agent default."
+    },
+    {
+      "name": "extraInstructions",
+      "type": "string",
+      "required": false,
+      "max_length": 1000,
+      "description": "Behavior notes in Spanish, max 1000 chars. NULL/empty = none. Never secrets, phone numbers or customer data."
+    },
+    {
+      "name": "updatedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Staff user who last saved the row; set by the route from the access token's sub, never from the body. Plain INT, no FK (dbo.users has no PK)."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the SPs from the authenticated session."
+    },
+    {
+      "parentModule": "agents",
+      "cardinality": "1:N",
+      "notes": "One settings row per company per agent."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "database": {
+    "tables": [
+      "dbo.agentCompanySettings"
+    ],
+    "storedProcedures": [
+      "dbo.sp_agentCompanySettings",
+      "dbo.sp_agentCompanySettings_all",
+      "dbo.sp_agentCompanySettings_one"
+    ],
+    "hints": [
+      "agentCompanySettingId INT IDENTITY PK; companyId INT NOT NULL; agentId INT NOT NULL FK -> dbo.agents(agentId); UNIQUE (companyId, agentId); displayName nvarchar(80) NULL; extraInstructions nvarchar(1000) NULL; updatedByUserId INT NULL; createdAt/updatedAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME().",
+      "sp_agentCompanySettings: single upsert action matched on (companyId, agentId) — or (companyId, agentKey) resolved to agentId — so saving twice never duplicates. Blank strings stored as NULL. No DELETE action.",
+      "sp_agentCompanySettings_all: by companyId, returns every row joined to agents (agentKey, name).",
+      "sp_agentCompanySettings_one: by (companyId, agentKey) or (companyId, agentId); returns [] when no row (caller = defaults). Refuses an agent with status 'retirado' only on write, not on read."
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/agentCompanySettings",
+        "method": "POST",
+        "description": "Upsert. Guard: access token with role admin or manager for the body's companyId (or SmartLoans admin, companyId 1008). updatedByUserId from token sub. log_audit (old -> new)."
+      },
+      {
+        "path": "/all_agentCompanySettings",
+        "method": "POST",
+        "description": "List for one company. Guard: staff session of that companyId, or SmartLoans admin."
+      },
+      {
+        "path": "/one_agentCompanySettings",
+        "method": "POST",
+        "description": "One by companyId + agentKey. Guard: X-Worker-Key (LoanAgents_SmartLoans) or staff session of that companyId. Same worker key as /whatsapp/assistant/customerRewards."
+      }
+    ]
+  },
+  "frontend": {
+    "pageRoute": "/ai-agents/settings",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "area 'system'. 'Ajustes de agentes para mi empresa': lists the active agents (from /all_agents) with this company's settings merged in (from /all_agentCompanySettings), marking which ones have settings. Selecting one opens an editor: displayName (IonInput, max 80) and extraInstructions (IonTextarea, max 1000, with a visible character counter) plus a hint that prices, hours, address and promotions belong in Agente WhatsApp > Configurar, not here. companyId and userId come from useUser(); the backend takes the company from the token. Save: IonSpinner inside the button + disabled, toast via useToast, notifyDataChanged('agents'). useIonViewWillEnter(load) + onDataChanged(load); first load shows a centered spinner + text. Back button to /ai-agents. es-MX copy, Ionic only, no inline styles.",
+    "components": []
+  }
+}

@@ -693,7 +693,7 @@
     "path": "/whatsapp-agent/conversations",
     "component": "src/pages/messaging/WhatsAppConversationsPage.tsx",
     "authenticated": true,
-    "feature": "notificationDispatchLog",
+    "feature": "WHATSAPP_CHAT_FEATURES",
     "source": "knowledge_sync"
   },
   {
@@ -722,6 +722,41 @@
     "component": "src/pages/marketing/DemandMapPage.tsx",
     "authenticated": true,
     "feature": "demandMap",
+    "source": "knowledge_sync"
+  },
+  {
+    "path": "/ai-agents",
+    "component": "src/pages/system/AgentPage.tsx",
+    "authenticated": true,
+    "feature": "agents",
+    "source": "knowledge_sync"
+  },
+  {
+    "path": "/ai-agents/settings",
+    "component": "src/pages/system/AgentCompanySettingPage.tsx",
+    "authenticated": true,
+    "feature": "agents",
+    "source": "knowledge_sync"
+  },
+  {
+    "path": "/operational-notices",
+    "component": "src/pages/system/OperationalNoticePage.tsx",
+    "authenticated": true,
+    "feature": "operationalNotices",
+    "source": "knowledge_sync"
+  },
+  {
+    "path": "/annual-summary",
+    "component": "src/pages/dashboard/AnnualSummaryPage.tsx",
+    "authenticated": true,
+    "feature": "ingresos",
+    "source": "knowledge_sync"
+  },
+  {
+    "path": "/reservations",
+    "component": "src/pages/pos/ReservationsPage.tsx",
+    "authenticated": true,
+    "feature": "clients",
     "source": "knowledge_sync"
   }
 ]

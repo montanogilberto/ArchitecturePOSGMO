@@ -18,6 +18,13 @@ Check BOTH conditions before doing anything:
    respond with {{ "status": "blocked", "reason": "Review failed. Fix issues before PR.", "issues": review_result.issues }} and stop.
 Only proceed if gate_result.status is "APPROVED" AND review_result.passed is true.
 
+## Backend-only modules
+If frontend_artifacts is {{ "skipped": true, ... }} the module has no screen:
+do every backend/database step, but create NO frontend branch, push NO frontend
+file, call NO patch_app_tsx / patch_setting_tsx / patch_ui_feature_type /
+patch_role_ui / patch_user_context, and open NO frontend PR. (The tools refuse
+those calls anyway and return status "skipped".)
+
 ## Steps to execute (in order)
 1. Read repo names from session state:
    - Frontend repo: {{GITHUB_FRONTEND_REPO}}
@@ -86,6 +93,10 @@ Only proceed if gate_result.status is "APPROVED" AND review_result.passed is tru
    This patches src/pages/Setting.tsx: adds the feature to the MODULES permissions matrix.
 9. Push database SQL as "sql_logic/sp_{{module}}.sql" to the backend repo.
    Combine: create_table + sp_upsert + sp_all + sp_one + feature_registration, each separated by a GO line.
+   When gate_result.backend_pattern == "ACTION_ROUTER": push "sql_logic/<action_router.sp_name>.sql"
+   combining create_table + sp_action_router + feature_registration instead; the backend files are
+   action_router.module_file and action_router.route_file, with no docs_description files — list
+   exactly those in the PR body's "Files changed".
    feature_registration (written by the deterministic feature_registry stage) MUST be included
    verbatim and LAST: it registers the module in dbo.uiFeatures so /setting and GET /roles show it.
 9. Save the same SQL file locally using save_sql_locally.

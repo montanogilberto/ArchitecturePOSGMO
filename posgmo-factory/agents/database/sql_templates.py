@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Optional
+from naming import pluralize
 
 TEMPLATE_PATTERNS = {"CRUD_ONLY", "CRUD_AND_CONNECTOR"}
 
@@ -460,11 +461,11 @@ def _resolve_indexes(spec: dict, gate: dict, cols: list[dict], pk: str) -> list[
 
 
 def _names(spec: dict) -> tuple[str, str, str, str]:
-    """(module, plural, table, sp) — plural is always module + 's', the same
+    """(module, plural, table, sp) — plural is naming.pluralize(module), the same
     definition agents/reviewer/rules.py uses, so OPENJSON keys and ROOT names
     can't drift from what the reviewer checks."""
     module = spec["module"]
-    plural = f"{module}s"
+    plural = pluralize(module)
     db = spec.get("db", {})
     table = (db.get("table_name") or "").strip() or plural[0].upper() + plural[1:]
     sp = (db.get("sp_prefix") or "").strip()

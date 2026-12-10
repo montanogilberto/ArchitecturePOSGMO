@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from google.adk.tools.tool_context import ToolContext
+
+from agents.ui_scope import frontend_blocked_for
 
 # ---------------------------------------------------------------------------
 # GitHub API helpers (called as ADK FunctionTools)
@@ -60,7 +63,7 @@ def _refuse_base(base_branch: str) -> dict | None:
     return None
 
 
-def github_create_branch(repo: str, branch_name: str, base_branch: str = DEFAULT_BASE_BRANCH) -> dict:
+def github_create_branch(repo: str, branch_name: str, base_branch: str = DEFAULT_BASE_BRANCH, tool_context: ToolContext | None = None) -> dict:
     """
     Creates a new git branch in the given GitHub repository.
 
@@ -72,6 +75,9 @@ def github_create_branch(repo: str, branch_name: str, base_branch: str = DEFAULT
     Returns:
         GitHub API response dict with ref and sha, or {"status": "refused", ...}.
     """
+    blocked = frontend_blocked_for(getattr(tool_context, "state", None), repo)
+    if blocked:
+        return blocked
     if refused := _refuse_base(base_branch):
         return refused
     with httpx.Client() as client:
@@ -93,7 +99,7 @@ def github_create_branch(repo: str, branch_name: str, base_branch: str = DEFAULT
         return r2.json()
 
 
-def github_push_file(repo: str, branch: str, path: str, content: str, message: str) -> dict:
+def github_push_file(repo: str, branch: str, path: str, content: str, message: str, tool_context: ToolContext | None = None) -> dict:
     """
     Creates or updates a single file in a GitHub repository branch.
 
@@ -107,6 +113,9 @@ def github_push_file(repo: str, branch: str, path: str, content: str, message: s
     Returns:
         GitHub API response dict.
     """
+    blocked = frontend_blocked_for(getattr(tool_context, "state", None), repo)
+    if blocked:
+        return blocked
     encoded = base64.b64encode(content.encode()).decode()
     with httpx.Client() as client:
         # Check if file already exists (get its SHA if so)
@@ -145,6 +154,7 @@ def patch_app_tsx(
     menu_section: str,
     icon_name: str = "",
     canAccess_key: str = "",
+    tool_context: ToolContext | None = None,
 ) -> dict:
     """
     Fetches App.tsx from the frontend repo on the given branch, inserts the
@@ -166,6 +176,9 @@ def patch_app_tsx(
     Returns:
         dict with "status" and GitHub push response.
     """
+    blocked = frontend_blocked_for(getattr(tool_context, "state", None), repo)
+    if blocked:
+        return blocked
     # Auto-correct the canAccess key inside menu_item if the LLM used the wrong one.
     # Pattern: canAccess(roleCode, 'someKey') — replace someKey with canAccess_key.
     if canAccess_key:
@@ -317,6 +330,7 @@ def patch_setting_tsx(
     code: str,
     label: str,
     icon: str,
+    tool_context: ToolContext | None = None,
 ) -> dict:
     """
     Fetches src/pages/system/Setting.tsx from the frontend repo, adds the new module
@@ -333,6 +347,9 @@ def patch_setting_tsx(
     Returns:
         dict with "status" and push result.
     """
+    blocked = frontend_blocked_for(getattr(tool_context, "state", None), repo)
+    if blocked:
+        return blocked
     with httpx.Client(timeout=30) as client:
         r = client.get(
             f"{_GH_API}/repos/{repo}/contents/src/pages/system/Setting.tsx",
@@ -412,6 +429,7 @@ def patch_ui_feature_type(
     branch: str,
     feature_code: str,
     type_file_path: str = "src/config/rolePermissions.ts",
+    tool_context: ToolContext | None = None,
 ) -> dict:
     """
     Fetches the file that declares 'export type UiFeature' and adds the new
@@ -428,6 +446,9 @@ def patch_ui_feature_type(
     Returns:
         dict with "status".
     """
+    blocked = frontend_blocked_for(getattr(tool_context, "state", None), repo)
+    if blocked:
+        return blocked
     with httpx.Client(timeout=30) as client:
         r = client.get(
             f"{_GH_API}/repos/{repo}/contents/{type_file_path}",
@@ -515,6 +536,7 @@ def patch_role_ui(
     feature_code: str,
     roles: list[str] | None = None,
     type_file_path: str = "src/config/rolePermissions.ts",
+    tool_context: ToolContext | None = None,
 ) -> dict:
     """
     Adds feature_code to the ROLE_UI array for each specified role in rolePermissions.ts.
@@ -529,6 +551,9 @@ def patch_role_ui(
     Returns:
         dict with "status".
     """
+    blocked = frontend_blocked_for(getattr(tool_context, "state", None), repo)
+    if blocked:
+        return blocked
     if roles is None:
         roles = ["admin"]
 
@@ -618,6 +643,7 @@ def patch_user_context(
     repo: str,
     branch: str,
     extra_fields: list[dict],
+    tool_context: ToolContext | None = None,
 ) -> dict:
     """
     Patches UserContext.tsx and Login.tsx to expose additional user fields
@@ -640,6 +666,9 @@ def patch_user_context(
     Returns:
         dict with "status" and list of patched files.
     """
+    blocked = frontend_blocked_for(getattr(tool_context, "state", None), repo)
+    if blocked:
+        return blocked
     if not extra_fields:
         return {"status": "skipped", "reason": "no extra_fields provided"}
 
@@ -876,7 +905,9 @@ def patch_main_py(
 
 
 def github_create_pr(repo: str, branch: str, title: str, body: str,
-                     base_branch: str = DEFAULT_BASE_BRANCH) -> dict:
+                     base_branch: str = DEFAULT_BASE_BRANCH,
+    tool_context: ToolContext | None = None,
+) -> dict:
     """
     Opens a Pull Request on GitHub.
 
@@ -890,6 +921,9 @@ def github_create_pr(repo: str, branch: str, title: str, body: str,
     Returns:
         GitHub API response dict including "html_url" of the PR, or {"status": "refused", ...}.
     """
+    blocked = frontend_blocked_for(getattr(tool_context, "state", None), repo)
+    if blocked:
+        return blocked
     if refused := _refuse_base(base_branch):
         return refused
     with httpx.Client() as client:

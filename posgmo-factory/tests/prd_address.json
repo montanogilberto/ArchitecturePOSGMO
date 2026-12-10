@@ -1,0 +1,156 @@
+{
+  "module": "address",
+  "description": "Client addresses from more than one source, kept side by side instead of one overwriting the other. Today the SmartLoans KYC wizard (ClientFaceRecognitionPage) reads Domicilio off the INE, then reverse-geocodes the presence-capture GPS and used to OVERWRITE the INE address with the map's version (different street spelling, no house number). Both are evidence: the INE address is the legal one printed on the ID and goes into the contract/pagare; the GPS address is where the person actually was during the presence capture. One row per (companyId, clientId, source) for the current KYC record: source='ine' holds the address as printed on the INE (possibly corrected by the person on the review screen), source='gps' holds the reverse-geocoded address plus the coordinates it came from. A new KYC capture for the same client upserts (updates) the rows for that source rather than adding duplicates. Reuses the EXISTING, currently unused table dbo.addresses (columns today: addressId PK identity, street varchar(500), postalCode varchar(10), city varchar(200), state varchar(200), createdAt datetime, updatedAt datetime; no rows referenced anywhere, no FKs). Addresses are personal data: never logged, never put in URLs or query strings.",
+  "fields": [
+    {
+      "name": "clientId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "clients",
+      "fk_column": "clientId",
+      "description": "Client the address belongs to. UNIQUE (companyId, clientId, source)."
+    },
+    {
+      "name": "clientFaceRecognitionId",
+      "type": "integer",
+      "required": false,
+      "fk_table": "clientFaceRecognitions",
+      "fk_column": "clientFaceRecognitionId",
+      "description": "KYC record (dbo.clientFaceRecognitions) the address was captured in. NULL for an address entered outside the KYC wizard."
+    },
+    {
+      "name": "source",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "ine = read from the INE (as printed, or as corrected by the person on the review screen); gps = reverse-geocoded from the presence-capture coordinates."
+    },
+    {
+      "name": "fullAddress",
+      "type": "string",
+      "required": true,
+      "max_length": 500,
+      "description": "The address as one line, exactly as the source gave it (same text the wizard shows). For ine this is the same value as clientFaceRecognitions.domicilio."
+    },
+    {
+      "name": "street",
+      "type": "string",
+      "required": false,
+      "max_length": 500,
+      "description": "EXISTING column. Street and number when they could be parsed (kycPrefill.parseIneAddress for ine; geocoder components for gps)."
+    },
+    {
+      "name": "postalCode",
+      "type": "string",
+      "required": false,
+      "max_length": 10,
+      "description": "EXISTING column."
+    },
+    {
+      "name": "city",
+      "type": "string",
+      "required": false,
+      "max_length": 200,
+      "description": "EXISTING column."
+    },
+    {
+      "name": "state",
+      "type": "string",
+      "required": false,
+      "max_length": 200,
+      "description": "EXISTING column."
+    },
+    {
+      "name": "latitude",
+      "type": "decimal",
+      "required": false,
+      "description": "decimal(9,6), same as clientFaceRecognitions.presence_latitude. Only for source=gps."
+    },
+    {
+      "name": "longitude",
+      "type": "decimal",
+      "required": false,
+      "description": "decimal(9,6), same as clientFaceRecognitions.presence_longitude. Only for source=gps."
+    },
+    {
+      "name": "accuracyMeters",
+      "type": "decimal",
+      "required": false,
+      "description": "GPS accuracy radius in meters, same as clientFaceRecognitions.presence_location_accuracy_meters. Only for source=gps."
+    },
+    {
+      "name": "isActive",
+      "type": "boolean",
+      "required": true,
+      "description": "Soft delete; default 1."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the stored procedures (SmartLoans = 1008)."
+    },
+    {
+      "parentModule": "clients",
+      "cardinality": "N:1",
+      "notes": "Up to one active row per source per client."
+    },
+    {
+      "parentModule": "clientFaceRecognitions",
+      "cardinality": "N:1",
+      "notes": "The KYC record the address was captured in (nullable)."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/client-face-recognition",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "No new page. Repo: SmartLoans app (smartLoans/smartloans), not POSVending. In the existing KYC review step of ClientFaceRecognitionPage: 'Domicilio (INE)' stays the editable field filled from the INE read (never overwritten by GPS), and a new read-only 'Ubicación actual (GPS)' field below it shows the reverse-geocoded address from the presence capture. Both are saved through this module's upsert when the review step is confirmed (ine row from the edited Domicilio, gps row with coordinates from the presence capture). API in src/api/addressesApi.ts. UI copy es-MX.",
+    "components": [
+      {
+        "step": 1,
+        "name": "KycAddressFields",
+        "description": "Two fields in the existing review step: editable IonInput 'Domicilio (INE)' and read-only 'Ubicación actual (GPS)' (shows 'No disponible' when the GPS lookup failed). Save button shows an IonSpinner and is disabled while the upsert is in flight; useToast on error. Values are never logged."
+      }
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/addresses",
+        "method": "POST",
+        "description": "Standard CRUD via sp_addresses (@pjsonfile). Create/update upserts on (companyId, clientId, source) so re-running the KYC wizard updates the existing row instead of adding a duplicate."
+      },
+      {
+        "path": "/addresses/client",
+        "method": "POST",
+        "description": "Active addresses of one client (clientId in the JSON body, never in the URL), both sources, via sp_addresses_all."
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.addresses"
+    ],
+    "storedProcedures": [
+      "dbo.sp_addresses",
+      "dbo.sp_addresses_all",
+      "dbo.sp_addresses_one"
+    ],
+    "hints": [
+      "dbo.addresses ALREADY EXISTS in the live DB: generate a re-runnable ALTER migration (IF COL_LENGTH(...) IS NULL ADD ...), never CREATE TABLE and never DROP/rename the existing columns addressId, street, postalCode, city, state, createdAt, updatedAt.",
+      "New columns: companyId int NOT NULL (existing table has no rows referenced anywhere, but add it NULL first, backfill nothing, then the SPs always write it), clientId int, clientFaceRecognitionId int NULL, source nvarchar(20), fullAddress nvarchar(500), latitude decimal(9,6) NULL, longitude decimal(9,6) NULL, accuracyMeters decimal(9,2) NULL, isActive bit NOT NULL DEFAULT 1.",
+      "Filtered unique index on (companyId, clientId, source) WHERE isActive = 1, created only IF NOT EXISTS.",
+      "Ship a _ROLLBACK.sql that drops only the added columns and index."
+    ]
+  }
+}

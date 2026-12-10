@@ -1,39 +1,41 @@
 {
   "module": "loanPayment",
-  "description": "Declaration of a direct borrower→lender SPEI that AMORTIZES a loan (non-custodial model, RFC-003, architecture v1.2). Only repayment types — funding lives in its own fundingTransactions table (D13). Borrower declares ('Ya pagué') with clave de rastreo, lender confirms reception; no response escalates to support (D5: the system NEVER auto-confirms money). Confirmation emits a domain event consumed by the Risk Engine (Smart Score) — never inline (D7). Every status change also INSERTs into paymentHistory (D16).",
+  "description": "Declaration of a direct borrower→lender SPEI that AMORTIZES a loan (non-custodial model, RFC-003 APROBADO, architecture v1.2). Unblocks RFC-016 Phase 3 (LoanPaymentPage pays installments by SPEI instead of card). Only repayment types — funding lives in its own fundingTransactions table (D13). Flow: the borrower opens an INSTALLMENT|PARTIAL|PAYOFF paymentIntent (D14), sends the SPEI from their own bank to the lender's CLABE (revealed via reveal_counterparty, D4/D17), then declares it ('Ya pagué') with clave de rastreo; the declaration and its transferEvidence row are written atomically (D15). The lender confirms or rejects reception; with no response the declaration escalates to support (D5: the system NEVER auto-confirms money). SmartLoans never receives, holds or moves the money — no action calls STP, Stripe or any wallet/ledger. Every status change INSERTs into paymentHistory (D16). Confirmation is the trigger for the installment becoming paid and, downstream, the Risk Engine (Smart Score) via a domain event — never inline (D7). Mirrors fundingTransactions (sql/sp_fundingTransactions.sql) action-for-action, with borrower and lender roles swapped.",
   "fields": [
     { "name": "loanId", "type": "integer", "required": true, "fk_table": "loans", "fk_column": "loanId",
       "description": "Loan being amortized." },
-    { "name": "intentId", "type": "integer", "required": true, "fk_table": "paymentIntents", "fk_column": "intentId",
-      "description": "Intent this declaration fulfills (D14: every payment is born from an intent)." },
+    { "name": "intentId", "type": "integer", "required": true, "fk_table": "paymentIntents", "fk_column": "paymentIntentId",
+      "description": "paymentIntents row this declaration fulfills (D14: every payment is born from an intent). Column is named intentId like fundingTransactions.intentId; it references paymentIntents.paymentIntentId." },
     { "name": "installmentId", "type": "integer", "required": false, "fk_table": "loanInstallments", "fk_column": "installmentId",
-      "description": "Installment being paid. NULL for PARTIAL abonos and PAYOFF." },
+      "description": "Installment being paid. Required for INSTALLMENT; NULL for PARTIAL and PAYOFF." },
     { "name": "paymentType", "type": "string", "required": true, "max_length": 12,
-      "description": "Allowed values: INSTALLMENT, PARTIAL, PAYOFF. FUNDING is forbidden here — it has its own table." },
+      "description": "Allowed values: INSTALLMENT, PARTIAL, PAYOFF. FUNDING is forbidden here — it has its own table. Must equal the intent's intentType." },
     { "name": "payerClientId", "type": "integer", "required": true, "fk_table": "clients", "fk_column": "clientId",
-      "description": "Borrower who sent the SPEI." },
+      "description": "Borrower who sent the SPEI. Must equal the intent's payerClientId." },
     { "name": "payeeClientId", "type": "integer", "required": true, "fk_table": "clients", "fk_column": "clientId",
-      "description": "Lender who must confirm reception." },
+      "description": "Lender who must confirm reception. Must equal the intent's payeeClientId." },
     { "name": "amountMXN", "type": "decimal", "required": true,
-      "description": "Declared amount, positive, decimal(18,2), validated vs intent within $1." },
+      "description": "Declared amount, positive, decimal(18,2), must match the intent's expectedAmountMXN within ±1.00." },
     { "name": "paymentDate", "type": "date", "required": true,
-      "description": "Date the SPEI was sent, between today-30d and today." },
+      "description": "Date the SPEI was sent, between today-30d and today (no future dates)." },
     { "name": "status", "type": "string", "required": true, "max_length": 25,
-      "description": "Allowed values: PENDING_CONFIRMATION, CONFIRMED, REJECTED, ESCALATED, CANCELLED. Defaults to PENDING_CONFIRMATION." },
+      "description": "Allowed values: PENDING_CONFIRMATION, CONFIRMED, REJECTED, ESCALATED, CANCELLED. Defaults to PENDING_CONFIRMATION. Never auto-confirmed by the system." },
     { "name": "declaredAt", "type": "datetime", "required": false,
-      "description": "Defaults to GETUTCDATE()." },
+      "description": "When the borrower declared. Defaults to GETUTCDATE()." },
     { "name": "confirmedAt", "type": "datetime", "required": false,
-      "description": "When payee or support confirmed." },
+      "description": "When the lender (or support, resolving an escalation) confirmed." },
     { "name": "confirmedByClientId", "type": "integer", "required": false,
-      "description": "WHO confirmed (payee or support actor). Audit-critical." },
+      "description": "WHO confirmed: the lender (payee). Audit-critical. Support resolutions record the support actor's userId in paymentHistory.actorUserId instead." },
     { "name": "rejectReason", "type": "string", "required": false, "max_length": 300,
-      "description": "Mandatory on REJECTED." },
+      "description": "Mandatory when status becomes REJECTED (by the lender or by support)." },
     { "name": "escalatedAt", "type": "datetime", "required": false,
-      "description": "Set by the escalate cron." }
+      "description": "Set by escalate_due when the lender has not responded after the configured days." }
   ],
   "relationships": [
     { "parentModule": "companies", "cardinality": "1:N", "notes": "Multi-tenant isolation via companyId — injected automatically by stored procedures." },
-    { "parentModule": "loans", "cardinality": "1:N", "notes": "A loan accumulates many repayment declarations." }
+    { "parentModule": "loans", "cardinality": "1:N", "notes": "A loan accumulates many repayment declarations." },
+    { "parentModule": "paymentIntents", "cardinality": "1:N", "notes": "Each declaration fulfills one intent; a rejected/cancelled declaration lets the same intent be declared again." },
+    { "parentModule": "loanInstallments", "cardinality": "1:N", "notes": "An INSTALLMENT declaration targets one installment; confirm marks it paid." }
   ],
   "roles_allowed": ["Admin", "Manager"],
   "has_list_view": true,
@@ -44,19 +46,38 @@
     "uiPattern": "List Layout",
     "components": [
       { "step": 1, "name": "LoanPaymentListStep",
-        "description": "IonList newest-first by companyId + loanId: paymentType chip, amountMXN, payer→payee, paymentDate, status chip (PENDING amber / CONFIRMED green / REJECTED red / ESCALATED purple)." }
+        "description": "Support/admin queue only. IonList newest-first by companyId (optional loanId filter): paymentType chip, amountMXN, payer→payee, paymentDate, claveRastreo, status chip (PENDING amber / CONFIRMED green / REJECTED red / ESCALATED purple / CANCELLED grey). ESCALATED rows show 'Confirmar' and 'Rechazar' buttons that call resolve_escalation with a mandatory note (IonAlert), each with a spinner and disabled while in flight. The borrower 'Ya pagué' form and the lender confirm/reject UI are NOT generated here — they are hand-built in LoanPaymentPage / LoanDetailPage as RFC-016 Phase 3." }
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      { "path": "/loanPayments", "method": "POST",
+        "description": "Single action-dispatch route like /fundingTransactions: body { loanPayments: [{ action, ... }] } passed as ONE json_file dict to modules/loanPayments.py → dbo.sp_loanPayments. After a successful declare, push to the lender ('loan_payment_declared'); after confirm/reject/resolve_escalation, push to the borrower — map clientId → userId with resolve_push_user_ids before targeting (push tags are user_{userId}, never clientId). Pushes run in background (push_in_background) and never fail the request. resolve_escalation and escalate_due are support/worker-only: authorize in the FastAPI layer (support role via the _requester_role pattern, or require_worker_key for the cron) before calling the SP. When confirm returns remainingPendingInstallments = 0, the module transitions the loan to paid_off via sp_loans (same orchestration pattern as funding's pending_funding→active). Never log full CLABEs or evidence payloads.",
+        "actions": ["declare", "confirm", "reject", "cancel", "escalate_due", "resolve_escalation", "list", "one", "statement"],
+        "requestSchema": "{ loanPayments: [{ action: 'declare'|'confirm'|'reject'|'cancel'|'escalate_due'|'resolve_escalation'|'list'|'one'|'statement', ...action fields }] }",
+        "responseSchema": "jsonResult from the SP: an object (declare/confirm/reject/cancel/resolve_escalation/one/statement), an array (list/escalate_due), or { error } with a Spanish message." }
     ]
   },
   "database": {
     "tables": ["dbo.loanPayments"],
     "storedProcedures": ["dbo.sp_loanPayments", "dbo.sp_loanPayments_all", "dbo.sp_loanPayments_one"],
     "hints": [
-      "CHECK constraint: paymentType IN ('INSTALLMENT','PARTIAL','PAYOFF') — FUNDING must be rejected.",
-      "Status machine: PENDING_CONFIRMATION -> CONFIRMED | REJECTED | ESCALATED; ESCALATED -> CONFIRMED | REJECTED (support only); REJECTED -> no further transition here (disputes handle it). Illegal transitions return an error.",
-      "Every status change INSERTs into dbo.paymentHistory (subjectType='PAYMENT', subjectId=paymentId, oldStatus, newStatus, actorUserId, reason) in the same transaction.",
-      "confirm action: if installmentId is set, update loanInstallments.status='paid' + paidAt in the same transaction, and return loanId, remaining pending installments count, and borrowerUserId/lenderUserId for pushes; when 0 pending remain the caller transitions the loan to paid_off.",
-      "Extra action 'escalate_due': PENDING_CONFIRMATION older than @days → ESCALATED.",
-      "Indexes: (loanId, status) and (status, declaredAt) for the escalation sweep."
+      "sp_loanPayments is a STATE-MACHINE SP dispatched by a string @action = JSON_VALUE(@pjsonfile,'$.loanPayments[0].action') with EXACTLY these actions: declare | confirm | reject | cancel | escalate_due | resolve_escalation | list | one | statement. Do NOT generate the generic action=1/2/3 CRUD scaffold — that was discarded for fundingTransactions and paymentIntents for this exact reason. Use dbo.sp_fundingTransactions (smartloans_backend/sql/sp_fundingTransactions.sql) as the structural reference.",
+      "CHECK constraints: paymentType IN ('INSTALLMENT','PARTIAL','PAYOFF') — FUNDING rejected; status IN ('PENDING_CONFIRMATION','CONFIRMED','REJECTED','ESCALATED','CANCELLED'); amountMXN > 0; (paymentType = 'INSTALLMENT' AND installmentId IS NOT NULL) OR (paymentType <> 'INSTALLMENT' AND installmentId IS NULL).",
+      "FKs: intentId REFERENCES dbo.paymentIntents(paymentIntentId) — the paymentIntents PK is paymentIntentId, not intentId. loanId → loans(loanId), installmentId → loanInstallments(installmentId), payerClientId/payeeClientId → clients(clientId).",
+      "Filtered UNIQUE index: at most one open declaration per intent — UNIQUE (intentId) WHERE status IN ('PENDING_CONFIRMATION','ESCALATED'). Plus indexes (loanId, status), (payeeClientId, status) for the lender's pending queue, and (status, declaredAt) for the escalation sweep.",
+      "declare: inputs loanId, intentId, payerClientId, amountMXN, paymentDate, claveRastreo (mandatory, NVARCHAR(40)), bankFrom (optional), evidenceFileUrl (optional), evidenceHash (optional SHA-256 hex, 64), actorUserId. Validate, each failing with a Spanish {error}: intent exists in this company, status = 'OPEN', not past expiresAt, intent.loanId = @loanId, intent.intentType IN INSTALLMENT|PARTIAL|PAYOFF; @payerClientId = intent.payerClientId (only the borrower can declare); ABS(@amountMXN - intent.expectedAmountMXN) <= 1.00; paymentDate between CAST(GETUTCDATE() AS date) - 30 days and today; loan status is 'active'; for INSTALLMENT the installment belongs to the loan and its status is not 'paid'; rate limit — at most 5 declarations for this loanId with declaredAt in the last 24h. paymentType, payeeClientId and installmentId are COPIED from the intent, never taken from the request.",
+      "declare idempotency: dbo.transferEvidence has UNIQUE (companyId, claveRastreo). Before inserting, if that claveRastreo already exists for this company and backs a loanPayments row for the same intentId and payer, return that existing loanPayments row with replayed = 1 (no new rows); if it exists for anything else, return {error:'Esa clave de rastreo ya fue registrada.'}.",
+      "declare writes, in ONE transaction: INSERT dbo.loanPayments (status PENDING_CONFIRMATION, declaredAt GETUTCDATE()); INSERT dbo.transferEvidence (referenceType = paymentType, referenceId = new paymentId, claveRastreo, transferDate = paymentDate, bankFrom, amountMXN, evidenceFileUrl, evidenceHash, uploadedByClientId = payer, validationStatus 'PENDING'); UPDATE dbo.paymentIntents SET status = 'DECLARED', updated_at = GETUTCDATE() WHERE paymentIntentId = @intentId AND status = 'OPEN'; INSERT dbo.paymentHistory (subjectType 'PAYMENT', subjectId paymentId, oldStatus NULL, newStatus 'PENDING_CONFIRMATION', actorUserId, reason 'declare'). Return paymentId, loanId, status, payerClientId, payeeClientId, amountMXN, transferEvidenceId, replayed = 0.",
+      "confirm: inputs paymentId, confirmedByClientId, actorUserId. Only from PENDING_CONFIRMATION and only when @confirmedByClientId = payeeClientId (the lender) — else {error:'Solo el prestamista puede confirmar la recepción del pago.'}. In ONE transaction: status CONFIRMED, confirmedAt, confirmedByClientId; INSTALLMENT → UPDATE loanInstallments SET status = 'paid', paidAt = GETUTCDATE() for that installmentId; PAYOFF → same for every installment of the loan whose status <> 'paid'; PARTIAL → no installment change (see the open-question hint); paymentHistory row (PENDING_CONFIRMATION → CONFIRMED, reason 'confirm'). Return paymentId, loanId, paymentType, status, payerClientId, payeeClientId, remainingPendingInstallments (COUNT of the loan's installments with status <> 'paid' after the update). Loan → paid_off is done by the calling module, not here (D13 pattern).",
+      "reject: inputs paymentId, rejectedByClientId, rejectReason (mandatory, max 300), actorUserId. Only from PENDING_CONFIRMATION and only by the payee (lender). In ONE transaction: status REJECTED + rejectReason; set the intent back to 'OPEN' (WHERE status = 'DECLARED') so the borrower can declare again with the correct data; paymentHistory row (reason = rejectReason). Disputes (paymentDisputes) are a separate PRD — out of scope.",
+      "cancel: inputs paymentId, payerClientId, actorUserId. Only the payer (borrower), only from PENDING_CONFIRMATION (e.g. typo in the clave). In ONE transaction: status CANCELLED; intent back to 'OPEN'; paymentHistory row (reason 'cancel').",
+      "escalate_due: input days (default 3). In ONE transaction set status = 'ESCALATED', escalatedAt = GETUTCDATE() for every PENDING_CONFIRMATION row with declaredAt < DATEADD(day, -@days, GETUTCDATE()) in this company, INSERT one paymentHistory row per affected row (actorUserId NULL, reason 'escalate_due'), and return the affected rows as an array for the support queue. Escalation is the only automatic transition — it never confirms.",
+      "resolve_escalation: inputs paymentId, resolution ('CONFIRMED' | 'REJECTED' — anything else is an error), resolutionNote (mandatory, max 300), resolverUserId. Only from ESCALATED. Authorization (support only) is enforced by the FastAPI layer, exactly like sp_fundingTransactions.resolve_escalation — the SP records resolverUserId as paymentHistory.actorUserId with reason = resolutionNote. CONFIRMED applies the same installment updates as confirm and returns remainingPendingInstallments; REJECTED stores rejectReason = resolutionNote and sets the intent back to 'OPEN'.",
+      "list: input loanId (optional) and/or payeeClientId (optional, the lender's pending queue) and/or status (optional); newest first by declaredAt; each row joined with its transferEvidence claveRastreo, bankFrom and evidenceFileUrl. one: input paymentId, same shape.",
+      "statement (read-only, replaces RFC-003's separate sp_loanStatement): inputs loanId, requesterClientId. Error unless the requester is the loan's borrower or lender. Returns: loanId; nextInstallment (installmentId, installmentNumber, dueDate, amount) = the lowest-numbered installment with status <> 'paid'; overdueInstallments (array of unpaid installments with dueDate < today); minimumPayment = SUM(amount) of unpaid installments with dueDate <= the next installment's dueDate; payoffAmount = SUM(amount) of all unpaid installments; beneficiary from dbo.bankAccountSnapshots WHERE loanId = @loanId AND partyRole = 'lender' — bankName, clabeLast4, holderName ONLY (never the full clabe; the full CLABE is only ever returned by sp_bankAccountsLifecycle 'reveal_counterparty', D4); openDeclaration = the loan's PENDING_CONFIRMATION or ESCALATED loanPayments row if any (paymentId, paymentType, amountMXN, status, declaredAt). It writes nothing.",
+      "Open question — PARTIAL and PAYOFF amounts: PARTIAL is recorded but NOT applied to installments, and PAYOFF has no early-repayment interest discount (payoffAmount = sum of unpaid installment amounts). Implement exactly that and leave a comment at the top of the SQL; changing it is a product decision, not a generation choice.",
+      "All error and validation messages returned in jsonResult are Spanish (es-MX). No action calls STP, Stripe, walletTransactions or any ledger — this table only records declarations and confirmations (non-custodial)."
     ]
   }
 }

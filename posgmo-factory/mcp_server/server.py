@@ -288,6 +288,29 @@ def get_agents_catalog() -> list:
 
 
 @mcp.tool()
+def get_visual_standard(company_id: int = 0) -> dict:
+    """
+    Returns the visual standard (colors, button shape, radii, font) of ONE
+    company, resolved by companyId over the neutral defaults, plus the common
+    principles. Pages use the CSS tokens listed, never the literal values.
+
+    Args:
+        company_id: companyId to resolve; 0 returns the whole file. A company
+            without an approved entry gets the defaults — never another
+            company's brand.
+    """
+    data = _json("Frontend/company_visual_standards.json")
+    if not company_id or not isinstance(data, dict) or "error" in data:
+        return data
+    company = data["companies"].get(str(company_id))
+    approved = bool(company) and company.get("status") == "approved"
+    tokens = {**data["defaultTokens"], **(company["tokens"] if approved else {})}
+    return {"companyId": company_id, "approved": approved, "tokens": tokens,
+            "cssVars": {data["tokenToCssVar"][k]: v for k, v in tokens.items()},
+            "principles": data["principles"], "runtime": data["runtime"]}
+
+
+@mcp.tool()
 def get_customer_app_modules(module_key: str = "") -> dict:
     """
     Returns the breakdown of the customer-facing app modules (reference app:

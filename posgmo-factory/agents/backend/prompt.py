@@ -475,13 +475,29 @@ Rules for connector routes:
 Use this pattern for modules with 4+ named operations (loans, chat, legal, disbursement, contracts).
 Single SP, single endpoint, string-action routing. No separate _all / _one SPs.
 
+**Names come from gate_result.action_router — use them verbatim.** The gate derives
+every name once (sp_name, envelope_key, endpoint_path, module_file, route_file,
+handler) and the reviewer checks against the same values. Wherever the templates
+below say `sp_{{module}}`, `{{domainKey}}`, `modules/{{module}}.py`,
+`routes_/{{module}}.py`, `/{{domainKey}}` or `{{module}}_sp`, substitute
+action_router.sp_name, .envelope_key, .module_file, .route_file, .endpoint_path and
+.handler. Implement EXACTLY the actions in action_router.actions — one branch per
+action, none missing, none invented.
+backend_artifacts for ACTION_ROUTER: module_file.path = action_router.module_file,
+route_file.path = action_router.route_file, docs_files = [] (the route description lists
+every action instead).
+
 #### modules/{{module}}.py — ACTION_ROUTER pattern:
 
 ```python
 from fastapi.responses import JSONResponse
 from databases import connection
 from modules.azure_notifications import send_azure_push
+from modules.duplicateKey import DUPLICATE_STATUS, duplicate_message, is_duplicate
 import json
+
+# SP error codes -> HTTP status. Anything else (INTERNAL, no code) is a 500.
+_STATUS = {"VALIDATION": 400, "NOT_FOUND": 404, "CONFLICT": 409}
 
 
 def _sp(payload: dict):
@@ -497,7 +513,9 @@ def _sp(payload: dict):
         raw = row[0] if row and row[0] else "null"
         return json.loads(raw) if isinstance(raw, str) else raw
     except Exception as e:
-        return {"error": str(e)}
+        # The type only: the message carries SQL, host and connection details.
+        print(f"[{{module}}] {type(e).__name__}")
+        return {"error": "Error interno", "code": "INTERNAL"}
     finally:
         try:
             if cursor: cursor.close()
@@ -508,10 +526,17 @@ def _sp(payload: dict):
 
 
 async def {{module}}_sp(payload: dict):
+    """payload is built by the route: companyId and actorUserId already come from the token."""
     action = payload.get("action", "")
     result = _sp(payload)
+    if is_duplicate(result):
+        # A unique key (SP → dbo.sp_duplicateKeyError): "<campo> ya se encuentra registrado".
+        return JSONResponse(content={"error": duplicate_message(result.get("field")), "code": "DUPLICATE"},
+                            status_code=DUPLICATE_STATUS)
     if isinstance(result, dict) and "error" in result:
-        return JSONResponse(content=result, status_code=400)
+        status = _STATUS.get(result.get("code"), 500)
+        message = result["error"] if status != 500 else "Error interno"
+        return JSONResponse(content={"error": message}, status_code=status)
 
     # Push notifications for key actions (add only the ones that apply):
     if action == "create":
@@ -534,37 +559,66 @@ Key ACTION_ROUTER rules:
 - SP is always called as `{"{{domainKey}}": [payload]}` where domainKey is the camelCase table noun
   (e.g. "contract", "case", "disbursement", "chat").
 - `row[0] if row and row[0] else "null"` — guard BOTH row and row[0].
-- Public handler checks `"error" in result` → 400; otherwise → 200.
+- Public handler maps the SP's error `code` (VALIDATION 400, NOT_FOUND 404, CONFLICT 409, else 500
+  with "Error interno"); otherwise → 200.
+- NEVER return, raise or log the exception text (`str(e)`, `repr(e)`, f"{e}", `e.args`): log
+  `type(e).__name__` only. The reviewer fails any other use of the caught exception.
 - Push notifications live in the public handler, triggered by specific action strings.
 - Import send_azure_push ONLY if the module needs push; omit the import if it does not.
 
 #### routes_/{{module}}.py — ACTION_ROUTER pattern:
 
 ```python
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from modules.{{module}} import {{module}}_sp
+from security.loan_access import LoanActor, loan_actor, require, single_row
 
 router = APIRouter()
 
 
+def _company(actor: LoanActor, row: dict) -> int:
+    """The company comes from the signed token: the body may only pick one the caller is staff of.
+    A module whose PRD fixes the company (e.g. SmartLoans 1008) uses that constant instead."""
+    company_id = row.get("companyId")
+    require(actor.is_staff(company_id))
+    return company_id
+
+
 @router.post("/{{domainKey}}", summary="{{Module}} — action routing",
     description="""
+Who may call it (from the PRD roles), and that companyId and the actor come from the token.
+
 actions:
   action_one  — description of what it does
   action_two  — description of what it does
   action_three — description of what it does
 
-Body: { "{{domainKey}}": [{ "action": "...", "companyId": int, ...fields }] }
+Body: { "{{domainKey}}": [{ "action": "...", ...fields }] }
 """)
-async def {{module}}(json: dict):
-    payload = json.get("{{domainKey}}", [{}])[0] if isinstance(json.get("{{domainKey}}"), list) else json
+async def {{module}}(json: dict, actor: LoanActor = Depends(loan_actor)):
+    row = single_row(json, "{{domainKey}}")
+    action = row.get("action")
+    # Check the PRD's roles per action with require(...) before building the payload.
+    payload = {"action": action, "companyId": _company(actor, row), "actorUserId": actor.user_id}
+    # Copy only the fields each action uses -- never the whole body.
+    for key in ("field1", "field2"):
+        if row.get(key) is not None:
+            payload[key] = row[key]
     return await {{module}}_sp(payload)
 ```
 
 ACTION_ROUTER route rules:
 - Single POST endpoint named after the domain key (e.g. /contract, /case, /disbursement).
 - Must be `async def` — the module function is async.
-- Payload extraction: `json.get("{{domainKey}}", [{}])[0]` with list-type guard.
+- Auth guard: every handler takes `actor: LoanActor = Depends(loan_actor)` (user sessions; it also
+  accepts the worker key as `actor.worker`) or `Depends(require_worker_key)` for worker-only routes,
+  both from `security.*`. A route without one fails review.
+- Read the row with `single_row(json, "{{domainKey}}")` and build a NEW payload dict from explicit
+  fields. Never pass the body, the row or `**row` to the module.
+- `companyId`, `userId`, `actorUserId` and every `*ByUserId` come from the token (`actor`, or a
+  helper that takes `actor`) or a constant — never from the body. Never read X-User-Id /
+  X-Company-Id / X-Client-Id headers: anyone can set them.
+- An action the PRD marks in-process only (e.g. `resolve`) is rejected with 400 in the route.
 - Description is an inline docstring listing all supported action strings.
 - No txt file needed — description is inline in the route decorator.
 - No 3-endpoint pattern, no docs_description files for ACTION_ROUTER modules.

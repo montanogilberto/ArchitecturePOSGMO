@@ -1,0 +1,349 @@
+{
+  "module": "collectionContact",
+  "description": "Collections contact log (RFC-006 phase 1, POSVending docs/rfcs/RFC-006-collections-contact.md; direction approved 2026-12-12, production blocked until gates G1-G4). One row per attempt to contact a borrower with overdue installments (VOICE in phase 1; WHATSAPP/SMS later) and its result: the call's PROMISE_TO_PAY or REQUEST_HUMAN proposal and the human review of it. A contact only produces information for a person: this module NEVER creates, confirms, rejects or changes loanPayments, paymentIntents, loanInstallments or loans (architecture D1/D5). It is the 'recoveryCommunications' log that smartLoans docs/gmo-recovery-v1-prd.md §3 reuses. The live call is answered by LoanAgents_SmartLoans /voice/collections-stream (collections_voice_agent); this backend reserves, places the call, tracks Twilio status and stores the result. Copy the call mechanics of modules/customerReferences.py (place_call with StatusCallback, call_placed, by_call_sid, within_call_hours, companyFeatures switch + pilot key) and the result route of /credit-assessment/reference-call-result.",
+  "fields": [
+    {
+      "name": "clientId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "clients",
+      "fk_column": "clientId",
+      "description": "Borrower contacted = loans.clientId of loanId (loans has no borrower column other than clientId), copied by reserve, never taken from the request."
+    },
+    {
+      "name": "loanId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "loans",
+      "fk_column": "loanId",
+      "description": "Overdue loan the contact is about."
+    },
+    {
+      "name": "channel",
+      "type": "string",
+      "required": true,
+      "max_length": 10,
+      "description": "VOICE | WHATSAPP | SMS. Phase 1 only VOICE."
+    },
+    {
+      "name": "contactTrigger",
+      "type": "string",
+      "required": true,
+      "max_length": 10,
+      "description": "MANUAL (a staff user pressed 'Llamar', phase 1) | SCHEDULED (cron, phase 3)."
+    },
+    {
+      "name": "requestedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Staff user who requested the contact; NULL for SCHEDULED. FK to users(userId) (PK confirmed in the live schema 2026-12-12).",
+      "fk_table": "users",
+      "fk_column": "userId"
+    },
+    {
+      "name": "contactDateLocal",
+      "type": "date",
+      "required": true,
+      "description": "Contact day in Hermosillo (UTC-7 fixed, no DST), computed by the SP as CAST(DATEADD(HOUR,-7,GETUTCDATE()) AS date) — never sent by the caller. Basis of the one-contact-per-day rule."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 15,
+      "description": "REQUESTED | NOT_PLACED | DIALING | NO_ANSWER | FAILED | REFUSED | COMPLETED (RFC-006 §3.4)."
+    },
+    {
+      "name": "callSid",
+      "type": "string",
+      "required": false,
+      "max_length": 64,
+      "description": "Twilio Call SID, set by call_placed. Unique when not NULL."
+    },
+    {
+      "name": "refusalReason",
+      "type": "string",
+      "required": false,
+      "max_length": 80,
+      "description": "Why LoanAgents did not talk (e.g. outside_hours, situation_hold_payment_under_review). Code from LoanAgents, no personal data."
+    },
+    {
+      "name": "noticeVersion",
+      "type": "string",
+      "required": false,
+      "max_length": 40,
+      "description": "Version of the approved opening/notice the agent said (RFC-006 §3.7)."
+    },
+    {
+      "name": "identityConfirmed",
+      "type": "boolean",
+      "required": false,
+      "description": "The borrower said name and surname (LoanAgents confirm_customer_identity)."
+    },
+    {
+      "name": "durationSeconds",
+      "type": "integer",
+      "required": false,
+      "description": "Call duration from the CallResult."
+    },
+    {
+      "name": "endedBy",
+      "type": "string",
+      "required": false,
+      "max_length": 10,
+      "description": "agent | customer | timeout | error."
+    },
+    {
+      "name": "agentId",
+      "type": "string",
+      "required": false,
+      "max_length": 60,
+      "description": "e.g. collections_voice_agent."
+    },
+    {
+      "name": "promptVersion",
+      "type": "string",
+      "required": false,
+      "max_length": 40,
+      "description": "e.g. collections_voice_v1.3."
+    },
+    {
+      "name": "overdueAmountSaid",
+      "type": "decimal",
+      "required": false,
+      "description": "Overdue amount the agent told the borrower (MXN). DECIMAL(10,2). NULL when identityConfirmed = 0: the agent says no figure before the identity is confirmed."
+    },
+    {
+      "name": "daysLateSaid",
+      "type": "integer",
+      "required": false,
+      "description": "Days late the agent told the borrower. NULL when identityConfirmed = 0."
+    },
+    {
+      "name": "situationAsOf",
+      "type": "date",
+      "required": false,
+      "description": "Date of the loan situation the agent used. NULL when identityConfirmed = 0."
+    },
+    {
+      "name": "outcomeType",
+      "type": "string",
+      "required": false,
+      "max_length": 15,
+      "description": "PROMISE_TO_PAY | REQUEST_HUMAN | NONE. When the call has both, REQUEST_HUMAN wins and the promise fields are kept as information. NONE only when identityConfirmed = 0 (someone else or a voicemail answered and the identity was never attempted): reviewStatus NOT_NEEDED. With identityConfirmed = 1 LoanAgents always sends at least REQUEST_HUMAN (ensure_outcome); if not, record_result stores REQUEST_HUMAN."
+    },
+    {
+      "name": "promisedAmount",
+      "type": "decimal",
+      "required": false,
+      "description": "Only with a promise: the LATEST revision of the call (CallResult.agreement); earlier revisions are not stored. Re-validated by the SP: > 0 and <= overdueAmountSaid."
+    },
+    {
+      "name": "promisedDate",
+      "type": "date",
+      "required": false,
+      "description": "Only with a promise. Re-validated: between contactDateLocal and contactDateLocal + 7."
+    },
+    {
+      "name": "humanReason",
+      "type": "string",
+      "required": false,
+      "max_length": 200,
+      "description": "Short reason from the agent for REQUEST_HUMAN. No sensitive data."
+    },
+    {
+      "name": "optOutRequested",
+      "type": "boolean",
+      "required": true,
+      "description": "Detected in code by LoanAgents (RFC-006 §3.6). When 1, record_result creates an ACTIVE collectionContactHold in the same transaction. Default 0."
+    },
+    {
+      "name": "reviewStatus",
+      "type": "string",
+      "required": true,
+      "max_length": 12,
+      "description": "NOT_NEEDED | OPEN | ACKNOWLEDGED | CLOSED. OPEN whenever outcomeType is PROMISE_TO_PAY or REQUEST_HUMAN."
+    },
+    {
+      "name": "reviewDueAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC deadline (RFC-006 §3.8): REQUEST_HUMAN = next business day (Mon-Sat) 20:00 Hermosillo; PROMISE_TO_PAY = promisedDate + 1 day 20:00 Hermosillo."
+    },
+    {
+      "name": "acknowledgedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Reviewer who took the case. FK to users(userId) (PK confirmed in the live schema 2026-12-12).",
+      "fk_table": "users",
+      "fk_column": "userId"
+    },
+    {
+      "name": "acknowledgedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC."
+    },
+    {
+      "name": "closedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Reviewer who closed it. FK to users(userId) (PK confirmed in the live schema 2026-12-12).",
+      "fk_table": "users",
+      "fk_column": "userId"
+    },
+    {
+      "name": "closedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC."
+    },
+    {
+      "name": "closeNote",
+      "type": "string",
+      "required": false,
+      "max_length": 500,
+      "description": "Mandatory on close: what the reviewer did."
+    },
+    {
+      "name": "lockVersion",
+      "type": "integer",
+      "required": true,
+      "description": "Optimistic concurrency (Recovery PRD §7): acknowledge/close must send the version they read; mismatch = error, nothing changes. Starts at 0, +1 on every transition."
+    },
+    {
+      "name": "dialedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC, set by call_placed."
+    },
+    {
+      "name": "endedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC, from the StatusCallback or the result."
+    },
+    {
+      "name": "resultReceivedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC, set by record_result."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId — injected by the SP from the authenticated session or the worker call, never declared as a field."
+    },
+    {
+      "parentModule": "clients",
+      "cardinality": "1:N",
+      "notes": "Contacts of one borrower."
+    },
+    {
+      "parentModule": "loans",
+      "cardinality": "1:N",
+      "notes": "Contacts about one loan."
+    },
+    {
+      "parentModule": "collectionContactHolds",
+      "cardinality": "1:N",
+      "notes": "A contact with optOutRequested creates a hold (prd_collectionContactHold.json); reserve rejects while the borrower has an ACTIVE or CONFIRMED hold."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/collections-review",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "No factory page: the POS frontend is not where this runs. The 'Llamar al acreditado' button (loan detail) and the review queue are hand-built in the GMO Préstamos app (smartLoans/smartloans), MVVM layout, IonSpinner + disabled trigger on every request, useToast for results, es-MX copy.",
+    "components": [
+      {
+        "step": 1,
+        "name": "CollectionsReviewQueue",
+        "description": "Hand-built (smartLoans app). List of reviewStatus OPEN/ACKNOWLEDGED, oldest reviewDueAt first, overdue ones marked: loanId, outcomeType chip, promisedAmount/promisedDate, humanReason, optOutRequested badge. 'Atender' (acknowledge) and 'Cerrar' (close with mandatory note), both sending lockVersion."
+      }
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/collectionContacts",
+        "method": "POST",
+        "description": "Staff route. Body { collectionContacts: [{ action, ... }] } as ONE json_file dict to modules/collectionContacts.py -> dbo.sp_collectionContacts. companyId and actor come from the signed session, never the body; a row of another company -> 404. Only Admin/Manager of companyId 1008 who is NOT a party (borrower or lender) of the loan. Actions: call (reserve + place the Twilio call: copy customerReferences.place_call, StatusCallback = /collections/call-status, <Stream> url = COLLECTIONS_STREAM_URL, signed token purpose 'collections' with COLLECTIONS_CALL_SECRET carrying collectionContactId, companyId, clientId, loanId, customerName = the borrower's FULL name from DB (first_name + last_name: LoanAgents refuses a single word, no_full_name_to_verify), contactsToday 0, optedOut false; Twilio error -> SP not_placed and 502 'No se pudo hacer la llamada'. Voicemail (RFC-006 §3.7, decided in G1; ON during the pilot, COLLECTIONS_MACHINE_DETECTION=1): place the call with MachineDetection=Enable and Url = /collections/call-twiml instead of inline Twiml, so a machine is hung up before anything is said), list (review queue), one, acknowledge, close. Off (503) unless companyFeatures 'collections_contact' is enabled for the company and, while piloting, the client has the 'collections_contact_pilot' key. Logs ids and Call SID only — never phone, name, token or text.",
+        "actions": [
+          "call",
+          "list",
+          "one",
+          "acknowledge",
+          "close"
+        ],
+        "requestSchema": "{ collectionContacts: [{ action: 'call', loanId } | { action: 'list', reviewStatus? } | { action: 'one', collectionContactId } | { action: 'acknowledge', collectionContactId, lockVersion } | { action: 'close', collectionContactId, lockVersion, closeNote }] }",
+        "responseSchema": "call -> { collectionContact: { collectionContactId, status } } | 409 { error: 'Este acreditado ya fue contactado hoy' } | 409 hold/recovery refusal; list -> { collectionContacts: [...] }; acknowledge/close -> { collectionContact } | 409 on lockVersion mismatch"
+      },
+      {
+        "path": "/collections/call-status",
+        "method": "POST",
+        "description": "Twilio StatusCallback (form-encoded), include_in_schema=False. Validate X-Twilio-Signature with twilio RequestValidator against the configured URL exactly like /referencia/call-status; invalid -> 403. Calls SP action call_status with { callSid, callStatus }. Always 200 to Twilio once the signature is valid, even when the event is ignored.",
+        "actions": [
+          "call_status"
+        ]
+      },
+      {
+        "path": "/collections/call-twiml",
+        "method": "POST",
+        "description": "Twilio voice Url (form-encoded), include_in_schema=False, used only with machine detection. Validate X-Twilio-Signature with RequestValidator like /collections/call-status; invalid -> 403. AnsweredBy starting with 'machine' or 'fax' -> SP action machine_answered { callSid } and TwiML <Response><Hangup/></Response>. Otherwise sign the call token now (same payload as the call action, looked up by callSid) and return <Connect><Stream url=COLLECTIONS_STREAM_URL> with the token as a <Parameter>, never in the URL.",
+        "actions": ["machine_answered"]
+      },
+      {
+        "path": "/collections/call-result",
+        "method": "POST",
+        "description": "LoanAgents only: Depends(require_worker_key), like /credit-assessment/reference-call-result. Prerequisite (hand-written, not factory): security/worker_key.require_worker_key compares with hmac.compare_digest and accepts WORKER_KEY and, during a rotation, WORKER_KEY_PREVIOUS (RFC-006 §3.9); today it accepts one key and compares with !=. Body { collectionCallResult: [{ collectionContactId, callSid, companyId, clientId, loanId, refusalReason?, noticeVersion?, identityConfirmed, durationSeconds, endedBy, agentId, promptVersion, overdueAmountSaid?, daysLateSaid?, situationAsOf?, outcomeType, promisedAmount?, promisedDate?, humanReason?, optOutRequested }] } -> SP record_result. 2xx only after commit. Same result again -> 200 { recorded: 'already' }; a different result for the same contact, or ANY id/callSid that does not match the reservation -> 409 INVALID_TRANSITION with nothing changed. No transcript is accepted (unknown keys rejected; 'transcript' in particular is a 422). promisedAmount/promisedDate are the latest promise revision only. A refusal reported for an invalid token never arrives (LoanAgents has no trusted contact to report to): the sweep handles it.",
+        "actions": [
+          "record_result"
+        ]
+      },
+      {
+        "path": "/collections/sweep",
+        "method": "POST",
+        "description": "Cron (worker key), every 10 min: SP action sweep. Also once a day: SP action overdue_reviews -> push 'Revisiones de cobranza vencidas' to Admins of 1008 (notificationDispatch), once per day while any remain.",
+        "actions": [
+          "sweep",
+          "overdue_reviews"
+        ]
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.collectionContacts"
+    ],
+    "storedProcedures": [
+      "dbo.sp_collectionContacts"
+    ],
+    "hints": [
+      "sp_collectionContacts is a STATE-MACHINE SP dispatched by a string @action = JSON_VALUE(@pjsonfile,'$.collectionContacts[0].action') with EXACTLY these actions: reserve | call_placed | not_placed | call_status | machine_answered | record_result | sweep | overdue_reviews | list | one | acknowledge | close. Do NOT generate the generic action=1/2/3 CRUD scaffold. Structural reference: dbo.sp_loanPayments / sp_customerReferences.",
+      "CHECK constraints: channel IN ('VOICE','WHATSAPP','SMS'); contactTrigger IN ('MANUAL','SCHEDULED'); status IN ('REQUESTED','NOT_PLACED','DIALING','NO_ANSWER','FAILED','REFUSED','COMPLETED'); outcomeType IS NULL OR outcomeType IN ('PROMISE_TO_PAY','REQUEST_HUMAN','NONE'); reviewStatus IN ('NOT_NEEDED','OPEN','ACKNOWLEDGED','CLOSED'); promisedAmount IS NULL OR promisedAmount > 0. Money DECIMAL(10,2).",
+      "ATOMIC DAILY LIMIT (RFC-006 §3.5): filtered UNIQUE index UX_collectionContacts_daily ON (companyId, clientId, contactDateLocal) WHERE status <> 'NOT_PLACED'. reserve simply INSERTs; a second reservation the same day raises 2601 -> EXEC dbo.sp_duplicateKeyError (backend answers 409 'Este acreditado ya fue contactado hoy'). Never count-then-insert.",
+      "Filtered UNIQUE index on (callSid) WHERE callSid IS NOT NULL. Indexes: (companyId, reviewStatus, reviewDueAt) for the queue; (status, dialedAt) and (status, createdAt) for the sweep; (loanId).",
+      "reserve: inputs loanId, channel, contactTrigger, requestedByUserId. In ONE transaction, each failing with a Spanish {error}: loan belongs to @companyId; clientId = loans.clientId (the borrower; copied, never from the request); the actor (users.clientId of actorUserId) is neither loans.clientId nor the lender — dbo.loans has NO lender column: the lender is loanContracts.lenderClientId for that loanId (fallback loanInstallments.lenderId); verify these columns with get_table_columns before use; Hermosillo time is Mon-Sat between 08:00 and 19:50 inclusive (last reservation 19:50: a call lasts up to 6 min and LoanAgents ends it at 20:00, RFC-006 §3.3) — 'Ya no hay horario para llamar hoy' otherwise; no row in dbo.collectionContactHolds for (companyId, clientId) with status IN ('ACTIVE','CONFIRMED') ('El acreditado pidió no ser contactado'). Then INSERT status REQUESTED, contactDateLocal computed here, optOutRequested 0, reviewStatus NOT_NEEDED, lockVersion 0. Return the row plus the borrower's full name and cellphone for the module to place the call (never logged). When dbo.loanRecoveryCases exists (Recovery PRD, not built yet) also reject cases in HOLD / HANDED_OVER / closed — leave a comment, do not reference a table that does not exist.",
+      "call_placed: { collectionContactId, callSid } only from REQUESTED -> DIALING, sets dialedAt. not_placed: REQUESTED -> NOT_PLACED (frees the daily slot through the filtered index).",
+      "call_status: { callSid, callStatus } from the StatusCallback. Find by callSid; unknown -> no-op. Only from DIALING: 'no-answer'|'busy'|'canceled' -> NO_ANSWER, 'failed' -> FAILED, both set endedAt and reviewStatus NOT_NEEDED. 'completed' only sets endedAt (the LoanAgents result decides the status). Any event that does not apply to the current status (repeat, out of order, after a result) changes nothing and returns ok.",
+      "machine_answered: { callSid } from /collections/call-twiml. Only from DIALING -> NO_ANSWER, sets endedAt, reviewStatus NOT_NEEDED. Anything else is a no-op.",
+      "record_result: allowed only when the row's companyId, clientId, loanId and callSid ALL equal the request and status IN ('DIALING','NO_ANSWER','FAILED') — a callback may arrive first; a result wins over it. refusalReason present -> status REFUSED, else COMPLETED. Re-validate promisedAmount <= overdueAmountSaid and promisedDate within contactDateLocal..+7, else error. identityConfirmed = 0 with any of overdueAmountSaid/daysLateSaid/situationAsOf/promisedAmount not NULL -> error (no figure is said before the identity). identityConfirmed = 1 with outcomeType NONE or NULL -> store outcomeType REQUEST_HUMAN, humanReason 'llamada sin resultado registrado: revisar' (never drop a confirmed call to NOT_NEEDED). reviewStatus = OPEN (reviewDueAt per the field rule) when outcomeType IN ('PROMISE_TO_PAY','REQUEST_HUMAN'), else NOT_NEEDED. If optOutRequested = 1, INSERT the hold (dbo.collectionContactHolds, status ACTIVE, source CALL, collectionContactId) in the SAME transaction. If resultReceivedAt is already set: identical payload -> return the row with replayed = 1; different -> {error:'INVALID_TRANSITION'}.",
+      "sweep: REQUESTED with callSid NULL and createdAt older than 2 min -> NOT_PLACED. DIALING older than 25 min with resultReceivedAt NULL -> FAILED, outcomeType REQUEST_HUMAN, humanReason 'estado de la llamada desconocido', reviewStatus OPEN. Idempotent.",
+      "acknowledge: { collectionContactId, lockVersion, actorUserId } OPEN -> ACKNOWLEDGED, sets acknowledgedBy/At. close: ACKNOWLEDGED -> CLOSED, closeNote mandatory (non-blank), sets closedBy/At. Both require @lockVersion = row lockVersion, increment it, and refuse a reviewer who is a party of the loan.",
+      "list / one: scoped to @companyId; never return phone or full name, only clientId and the borrower's first name.",
+      "Every exit returns {\"result\":[{\"value\",\"msg\",\"error\"}]} as ONE JSON cell (execute_sp_json). The CATCH first checks IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END.",
+      "No UPDATE or DELETE of any loans, loanInstallments, loanPayments, paymentIntents or transferEvidence row from this SP."
+    ]
+  }
+}

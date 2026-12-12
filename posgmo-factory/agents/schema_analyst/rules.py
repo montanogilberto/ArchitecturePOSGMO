@@ -26,7 +26,20 @@ def _connect() -> pyodbc.Connection:
         f"UID={user};PWD={password};"
         "TrustServerCertificate=yes;"
     )
-    return pyodbc.connect(conn_str, timeout=15)
+    try:
+        return pyodbc.connect(conn_str, timeout=15)
+    except pyodbc.Error as exc:
+        if "OpenSSL library could not be loaded" in str(exc):
+            # macOS + Homebrew: msodbcsql18 loads OpenSSL only from /usr/local/opt/openssl/lib (or
+            # /opt/homebrew/opt/openssl/lib) and supports 1.0/1.1/3.x. Since Homebrew made `openssl` = openssl@4
+            # (2026), that folder holds libssl.4 and every live-DB step fails. Never retried with other creds.
+            raise RuntimeError(
+                "ODBC Driver 18 can't load OpenSSL 3 (Homebrew's `openssl` now points to openssl@4). Fix one of:\n"
+                "  per command:  DYLD_LIBRARY_PATH=$(brew --prefix openssl@3)/lib python -m knowledge_sync\n"
+                "  machine-wide: ln -sfn $(brew --prefix openssl@3) $(brew --prefix)/opt/openssl  "
+                "(undo: ln -sfn $(brew --prefix openssl@4) $(brew --prefix)/opt/openssl)"
+            ) from None
+        raise
 
 
 # ---------------------------------------------------------------------------

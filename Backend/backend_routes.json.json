@@ -6004,6 +6004,132 @@
         "platform_fee_transfers"
       ],
       "source": "knowledge_sync"
+    },
+    {
+      "path": "/aval/call",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_request_call_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/aval/id",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_id_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/aval/sign",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "guarantor_sign_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/credit-assessment/reference-call-result",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "reference_call_result_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/customer-capacity-assessments",
+      "file": "routes_/customerCapacityAssessments.py",
+      "tags": [
+        "customerCapacityAssessments"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "customer_capacity_assessments_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/loan-risk-snapshots",
+      "file": "routes_/loanRiskSnapshot.py",
+      "tags": [
+        "loanRiskSnapshot"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "loanRiskSnapshots"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/referencia/call-status",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "reference_call_status_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/referencia/invitation",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "reference_invitation_route"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "path": "/referencia/respond",
+      "file": "routes_/creditAssessment.py",
+      "tags": [
+        "creditAssessment"
+      ],
+      "methods": [
+        "POST"
+      ],
+      "handlers": [
+        "reference_respond_route"
+      ],
+      "source": "knowledge_sync"
     }
   ]
 }

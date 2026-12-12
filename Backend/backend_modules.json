@@ -532,7 +532,7 @@
     ],
     "storedProcedures": [],
     "observable": true,
-    "lines": 807
+    "lines": 1323
   },
   {
     "module": "creditScore",
@@ -546,7 +546,29 @@
       "sp_creditScores"
     ],
     "observable": false,
-    "lines": 635
+    "lines": 606
+  },
+  {
+    "module": "customerCapacityAssessments",
+    "file": "modules/customerCapacityAssessments.py",
+    "routeFiles": [
+      "routes_/customerCapacityAssessments.py"
+    ],
+    "storedProcedures": [
+      "sp_customerCapacityAssessments"
+    ],
+    "observable": true,
+    "lines": 215
+  },
+  {
+    "module": "customerCreditBureauConsents",
+    "file": "modules/customerCreditBureauConsents.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_customerCreditBureauConsents"
+    ],
+    "observable": true,
+    "lines": 131
   },
   {
     "module": "customerCreditPolicyVersions",
@@ -580,7 +602,7 @@
       "sp_customerEmailVerifications"
     ],
     "observable": true,
-    "lines": 161
+    "lines": 167
   },
   {
     "module": "customerGuarantors",
@@ -590,7 +612,7 @@
       "sp_customerGuarantors"
     ],
     "observable": true,
-    "lines": 783
+    "lines": 1060
   },
   {
     "module": "customerIncomeVerifications",
@@ -640,6 +662,27 @@
     ],
     "observable": true,
     "lines": 363
+  },
+  {
+    "module": "customerReferenceConsents",
+    "file": "modules/customerReferenceConsents.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_customerReferenceConsents"
+    ],
+    "observable": true,
+    "lines": 121
+  },
+  {
+    "module": "customerReferences",
+    "file": "modules/customerReferences.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_companyFeatures_one",
+      "sp_customerReferences"
+    ],
+    "observable": true,
+    "lines": 503
   },
   {
     "module": "customerVerificationEvidences",
@@ -707,7 +750,7 @@
       "sp_digitalContracts"
     ],
     "observable": true,
-    "lines": 391
+    "lines": 393
   },
   {
     "module": "disbursement",
@@ -719,7 +762,7 @@
       "sp_disbursement"
     ],
     "observable": false,
-    "lines": 93
+    "lines": 98
   },
   {
     "module": "document_intelligence",
@@ -730,6 +773,16 @@
     "storedProcedures": [],
     "observable": true,
     "lines": 301
+  },
+  {
+    "module": "duplicateKey",
+    "file": "modules/duplicateKey.py",
+    "routeFiles": [],
+    "storedProcedures": [
+      "sp_duplicateKeyError"
+    ],
+    "observable": false,
+    "lines": 33
   },
   {
     "module": "ebay_auth",
@@ -850,7 +903,7 @@
       "sp_users"
     ],
     "observable": false,
-    "lines": 287
+    "lines": 289
   },
   {
     "module": "geocoding",
@@ -1066,7 +1119,19 @@
       "sp_pushNotifications"
     ],
     "observable": false,
-    "lines": 212
+    "lines": 226
+  },
+  {
+    "module": "loanRiskSnapshots",
+    "file": "modules/loanRiskSnapshots.py",
+    "routeFiles": [
+      "routes_/loanRiskSnapshot.py"
+    ],
+    "storedProcedures": [
+      "sp_loanRiskSnapshots"
+    ],
+    "observable": false,
+    "lines": 49
   },
   {
     "module": "loanTickets",
@@ -1278,7 +1343,7 @@
       "sp_loanOffers_all"
     ],
     "observable": false,
-    "lines": 214
+    "lines": 279
   },
   {
     "module": "onboardingReminders",
@@ -1374,6 +1439,14 @@
     "lines": 61
   },
   {
+    "module": "personName",
+    "file": "modules/personName.py",
+    "routeFiles": [],
+    "storedProcedures": [],
+    "observable": false,
+    "lines": 44
+  },
+  {
     "module": "platformFeeTransfers",
     "file": "modules/platformFeeTransfers.py",
     "routeFiles": [
@@ -1384,7 +1457,7 @@
       "sp_platformFeeTransfers"
     ],
     "observable": false,
-    "lines": 146
+    "lines": 173
   },
   {
     "module": "platformFees",
@@ -1995,7 +2068,7 @@
       "sp_whatsapp_messages"
     ],
     "observable": true,
-    "lines": 700
+    "lines": 707
   },
   {
     "module": "whatsappEvidence",

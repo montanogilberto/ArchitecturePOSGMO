@@ -1,0 +1,225 @@
+{
+  "module": "supportConversation",
+  "description": "In-app support assistant for SmartLoans borrowers and lenders (companyId 1008): a chat reachable from every screen that answers at once, knows which screen the person is on, and hands the conversation to a person when it cannot help. One row per conversation; messages in dbo.supportMessages. Flow: (1) the client taps 'Soporte' (or the app offers help after a repeated failure on a step) -> action start returns the person's open conversation or creates one, storing the screen they came from; (2) send_message stores the user message, calls LoanAgents POST /support/smartloans-app with { companyId, userId, clientId, conversationId, screenKey, helpArticleKey, last 10 messages } and stores the agent reply; (3) the agent answers from the in-app help articles for that screen plus the person's own data through the existing support_agent READ tools (loans, wallet, movements, CLABE, cuotas, contracts, offers) and may return requestHuman {reason}; (4) on requestHuman, on the person's own 'Hablar con una persona', or on a rule trigger, the conversation moves to waiting_human, staff (Admin/Manager of the company) get a push and see it in the Bandeja de soporte page, and the client is told a person will answer (and, outside staff hours, is offered the existing WhatsApp support link); (5) staff reply in the same thread (staff_reply) and the client gets a push; staff resolve; the client may rate it. Non-custodial: the assistant and staff never confirm, register, move, reverse or promise money, never say a payment arrived, and never mark a cuota paid -- payment confirmation stays with the consensus + evidence flow (docs/p2p-direct-payments-architecture.md); for a payment problem it explains the SPEI evidence steps and escalates with reason money_issue. CONSTRAINTS: (a) ownership: every action except staff_reply/resolve/assign checks the conversation belongs to (companyId, userId) -- same fix as sp_posSupportChat 2026-09-14; staff actions check the caller is Admin/Manager of that company; (b) clientId is resolved server-side from users.clientId, never taken from the request, so the agent only ever sees that person's own data; (c) at most one conversation per (companyId, userId) with status in (open, waiting_human, with_human): start reuses it; (d) message body 1..2000 chars, trimmed; at most 20 user messages per user per 10 minutes (rate_limited error, HTTP 429); (e) LoanAgents timeout 20 s or any error: store a system message 'No pude responder en este momento.' and offer the handoff (escalationReason agent_unavailable) -- never leave the user without a reply; (f) automatic escalation rules, decided by the backend (not only the model): the user asks for a person, the agent returns requestHuman, three agent replies in a row rated not helpful, or a message about a disputed/missing payment (escalationReason money_issue); (g) push targets are users.userId (tag user_{userId}), never clientId -- map clientId->userId first; a Notification Hub success does not mean a device received it; (h) screenKey is a route pattern without ids or personal data (e.g. 'credit-profile/step-3', 'loans/payment'), max 120 chars; (i) message bodies are never written to the log tables, never put in URLs, and the frontend logs metadata only (same rule as posSupportChatApi.ts); (j) staff may read a conversation only when it is waiting_human, with_human or resolved -- a conversation the user never escalated stays private between the user and the assistant; (k) UI copy is Spanish (es-MX). OPEN QUESTIONS: staff hours for SmartLoans support (proposal: 09:00-19:00 America/Hermosillo, Mon-Sat; outside them the handoff message offers WhatsApp); retention of message bodies (proposal: 12 months, then body set to NULL); whether POS staff topics (posSupportConversations) should later move onto this table -- out of scope here. INTEGRATIONS: LoanAgents_SmartLoans new route POST /support/smartloans-app (hand-written in that repo, not by the factory) that runs the existing support_agent with two additions: the help-article text for helpArticleKey/screenKey (exported from the SmartLoans frontend src/help/content into LoanAgents knowledge/) and a REQUEST_HUMAN output; request { companyId, userId, clientId, conversationId, screenKey, helpArticleKey, messages: [{role, body}] }, response { reply, requestHuman: {reason} | null, promptVersion }; called with the worker key; model stays gemini-2.5-flash like the other agents. Push: existing pushNotifications / notificationDispatch with data.navigationRoute '/support' for the client and '/support-inbox/{conversationId}' for staff. Human fallback: SUPPORT_WHATSAPP link (frontend src/utils/support.ts), fixed greeting, no user data in the URL. OBSERVABILITY: one workflowId per conversation; workflow_step for started -> message -> agent_replied | agent_unavailable -> escalated -> staff_replied -> resolved -> rated; timed_integration('loanagents', 'support_smartloans_app') around the agent call; log_audit on every status change and assignment; latency of each agent reply stored on the message row. Never log bodies, names, CLABEs or amounts. BACKEND CONVENTIONS (reviewer-enforced): routes_/supportConversation.py declares router = APIRouter() with NO prefix and NO tags and every decorator carries its full path exactly as listed in backend.endpoints; route files never import HTTPException -- connectors return JSONResponse with the status code; the LoanAgents call uses httpx.AsyncClient. CLIENT WIDGET: the floating 'Soporte' button and chat sheet in the SmartLoans app are built by hand in the smartloans repo against these endpoints (typing indicator while the agent answers, send button disabled while a message is in flight, 'Hablar con una persona' always visible); the factory generates only the staff page below.",
+  "fields": [
+    {
+      "name": "userId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "users",
+      "fk_column": "userId",
+      "description": "The SmartLoans user who opened the conversation. Ownership key with companyId."
+    },
+    {
+      "name": "clientId",
+      "type": "integer",
+      "required": false,
+      "fk_table": "clients",
+      "fk_column": "clientId",
+      "description": "Resolved server-side from users.clientId at start; never from the request. Null for a user without a client record."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "open (assistant answering), waiting_human (escalated, no staff reply yet), with_human (staff replied or took it), resolved (staff closed it), closed (user closed it or 30 days without messages). Defaults to open."
+    },
+    {
+      "name": "triggerSource",
+      "type": "string",
+      "required": true,
+      "max_length": 20,
+      "description": "How it started: user_opened (Soporte button), help_article (from a Centro de ayuda article), stuck_step (app offered help after a repeated failure on a step), error_screen (from an error message)."
+    },
+    {
+      "name": "screenKey",
+      "type": "string",
+      "required": false,
+      "max_length": 120,
+      "description": "Route pattern of the screen the person was on at the latest message, without ids or personal data (e.g. 'credit-profile/step-3'). Updated on every send_message."
+    },
+    {
+      "name": "helpArticleKey",
+      "type": "string",
+      "required": false,
+      "max_length": 80,
+      "description": "Centro de ayuda article key linked to that screen (src/help/registry.ts), sent to the agent as grounding."
+    },
+    {
+      "name": "escalationReason",
+      "type": "string",
+      "required": false,
+      "max_length": 30,
+      "description": "Why it went to a person: user_requested, agent_requested, not_helpful, money_issue, agent_unavailable. Null while the assistant handles it."
+    },
+    {
+      "name": "escalatedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "When it moved to waiting_human (UTC). Used to measure time to first human reply."
+    },
+    {
+      "name": "assignedUserId",
+      "type": "integer",
+      "required": false,
+      "fk_table": "users",
+      "fk_column": "userId",
+      "description": "Staff user (Admin/Manager of the company) handling it. Set by assign or by the first staff_reply."
+    },
+    {
+      "name": "firstHumanReplyAt",
+      "type": "datetime",
+      "required": false,
+      "description": "When staff first replied (UTC)."
+    },
+    {
+      "name": "resolvedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "When staff marked it resolved (UTC)."
+    },
+    {
+      "name": "rating",
+      "type": "integer",
+      "required": false,
+      "description": "The person's rating of the conversation, 1 to 5 (CHECK). Null until rated."
+    },
+    {
+      "name": "ratingComment",
+      "type": "string",
+      "required": false,
+      "max_length": 300,
+      "description": "Optional free-text comment with the rating."
+    },
+    {
+      "name": "notHelpfulStreak",
+      "type": "integer",
+      "required": true,
+      "description": "Agent replies in a row the person marked not helpful; reset by a helpful mark or a staff reply. Reaching 3 escalates with not_helpful. Defaults to 0."
+    },
+    {
+      "name": "promptVersion",
+      "type": "string",
+      "required": false,
+      "max_length": 40,
+      "description": "LoanAgents prompt version of the latest agent reply, to trace an answer back to the behavior that produced it."
+    },
+    {
+      "name": "messageCount",
+      "type": "integer",
+      "required": true,
+      "description": "Number of messages in the thread. Defaults to 0."
+    },
+    {
+      "name": "lastMessageAt",
+      "type": "datetime",
+      "required": false,
+      "description": "Time of the latest message (UTC); orders the staff inbox and drives the 30-day auto-close."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId -- injected automatically by stored procedures. SmartLoans is 1008."
+    },
+    {
+      "parentModule": "users",
+      "cardinality": "N:1",
+      "notes": "FK userId -> users.userId (owner) and assignedUserId -> users.userId (staff)."
+    },
+    {
+      "parentModule": "clients",
+      "cardinality": "N:1",
+      "notes": "FK clientId -> clients.clientId, resolved from users.clientId."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": true,
+  "has_detail_view": true,
+  "frontend": {
+    "pageRoute": "/support-inbox",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "List + Detail Layout",
+    "components": [
+      {
+        "step": 1,
+        "name": "SupportInboxStep",
+        "description": "Bandeja de soporte. IonList of escalated conversations, oldest waiting first: client name, escalationReason as a labeled chip (money_issue = danger, others = warning), screen, time waiting since escalatedAt, assigned staff. IonSegment filter: Esperando / En atención / Resueltas. Centered spinner + text on first load; refetch on view re-enter; never shows 'sin conversaciones' before the request finishes."
+      },
+      {
+        "step": 2,
+        "name": "SupportConversationDetail",
+        "description": "Thread view: messages with sender (Cliente / Asistente / Soporte / Sistema), screen and help article the person was on, rating. Reply box (IonTextarea + Enviar with spinner, disabled while sending), 'Tomar conversación' (assign) and 'Marcar resuelta' (IonToast confirmation with buttons, no IonAlert). Read-only notice on money_issue: staff can explain and guide, never confirm a payment here."
+      }
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/supportConversations",
+        "method": "POST",
+        "description": "Action router over sp_supportConversations (@pjsonfile). Body { supportConversations: [{ action, companyId, userId, ... }] }.",
+        "actions": [
+          "start",
+          "send_message",
+          "list_messages",
+          "mark_helpful",
+          "escalate",
+          "assign",
+          "staff_reply",
+          "resolve",
+          "rate",
+          "close"
+        ]
+      },
+      {
+        "path": "/supportConversations/send",
+        "method": "POST",
+        "description": "Client chat turn. Body { companyId, userId, conversationId, body, screenKey, helpArticleKey }. Checks ownership (a) and rate limit (d); stores the user message (send_message); if status is open, calls LoanAgents /support/smartloans-app (worker key, timeout 20 s, timed_integration) and stores the agent reply with its latency, or the agent_unavailable system message (e); applies the escalation rules (f) and, when one fires, does escalate + staff push. If status is waiting_human/with_human the message only goes to staff (push to the assigned staff, or to all Admin/Manager when unassigned) and the agent is not called. Returns { conversationId, status, messages: [the new ones], escalated: bool }."
+      },
+      {
+        "path": "/supportConversations/staff-reply",
+        "method": "POST",
+        "description": "Staff turn. Body { companyId, staffUserId, conversationId, body }. Checks the caller is Admin/Manager of the company and the conversation is escalated (j); assigns it if unassigned, stores the message (senderRole staff), sets with_human and firstHumanReplyAt, and pushes the client's userId (tag user_{userId}) with navigationRoute '/support'."
+      },
+      {
+        "path": "/all_supportConversations",
+        "method": "POST",
+        "description": "Staff inbox: { companyId, staffUserId, filter: waiting|with_human|resolved, limit } -> rows joined with clients.first_name/last_name. Only escalated conversations (j). Never returns message bodies or the client's phone/email."
+      },
+      {
+        "path": "/one_supportConversations",
+        "method": "POST",
+        "description": "Detail: { companyId, conversationId, userId | staffUserId } -> the row plus its messages; the owner always, staff only when escalated (j)."
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.supportConversations",
+      "dbo.supportMessages"
+    ],
+    "storedProcedures": [
+      "dbo.sp_supportConversations",
+      "dbo.sp_supportConversations_all",
+      "dbo.sp_supportConversations_one"
+    ],
+    "hints": [
+      "dbo.supportMessages: messageId INT IDENTITY PK, conversationId INT NOT NULL FK -> dbo.supportConversations.supportConversationId, senderRole NVARCHAR(10) NOT NULL CHECK IN ('user','agent','staff','system'), senderUserId INT NULL FK -> dbo.users.userId (staff/user author), body NVARCHAR(2000) NULL, screenKey NVARCHAR(120) NULL, helpful BIT NULL (agent messages only, set by mark_helpful), agentLatencyMs INT NULL, created_At DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(); index (conversationId, messageId).",
+      "One active conversation per user: UNIQUE (companyId, userId) WHERE status IN ('open','waiting_human','with_human') -- filtered unique index; start returns the existing row instead of inserting.",
+      "CHECK status IN ('open','waiting_human','with_human','resolved','closed'); CHECK triggerSource IN ('user_opened','help_article','stuck_step','error_screen'); CHECK escalationReason IS NULL OR IN ('user_requested','agent_requested','not_helpful','money_issue','agent_unavailable'); CHECK rating IS NULL OR rating BETWEEN 1 AND 5.",
+      "Index (companyId, status, escalatedAt) for the staff inbox.",
+      "Every action except assign/staff_reply/resolve filters by companyId AND userId of the caller (ownership); staff actions and _all/_one-for-staff only return rows with escalatedAt IS NOT NULL.",
+      "send_message and staff_reply insert the message, increment messageCount and set lastMessageAt in one transaction; mark_helpful updates notHelpfulStreak (reset to 0 on helpful or on staff_reply).",
+      "CATCH branch starts with IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END;"
+    ]
+  }
+}

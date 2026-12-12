@@ -333,6 +333,31 @@
     "proposes_writes": false
   },
   {
+    "folder": "agents/reference_voice",
+    "name": "reference_voice_agent",
+    "kind": "Agent",
+    "model": null,
+    "description": "Live call to a personal reference: confirms identity, asks whether they know the applicant and how, and PROPOSES a REFERENCE_ANSWER. Never says whether it matches.",
+    "tools": [
+      "confirm_reference_identity",
+      "record_answer",
+      "end_call"
+    ],
+    "proposes_writes": false
+  },
+  {
+    "folder": "agents/reference_whatsapp",
+    "name": "reference_whatsapp_agent",
+    "kind": "Agent",
+    "model": "gemini-2.5-flash",
+    "description": "WhatsApp chat with a personal reference: asks whether they know the applicant and how, and PROPOSES a REFERENCE_ANSWER. Never says whether it matches.",
+    "tools": [
+      "record_reference_answer",
+      "other_topic"
+    ],
+    "proposes_writes": false
+  },
+  {
     "folder": "agents/risk",
     "name": "risk_agent",
     "kind": "Agent",

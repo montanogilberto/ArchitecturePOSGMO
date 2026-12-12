@@ -2778,6 +2778,118 @@
         "@pjsonfile"
       ],
       "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_appRatings",
+      "module_binding": "modules/appRatings.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_clientActivity",
+      "module_binding": "modules/clientActivity.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_clientCompanyLinks",
+      "module_binding": "modules/clientCompanyLink.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerEmailVerifications",
+      "module_binding": "modules/customerEmailVerifications.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerGuarantors",
+      "module_binding": "modules/customerGuarantors.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerIncomeVerifications",
+      "module_binding": "modules/customerIncomeVerifications.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerProfileHistorys",
+      "module_binding": "modules/customerProfileHistorys.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerProofDocuments",
+      "module_binding": "modules/customerProofDocuments.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerVerificationEvidences",
+      "module_binding": "modules/customerVerificationEvidences.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_customerVerificationItems",
+      "module_binding": "modules/customerProfileHistorys.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_loanPaperSignatures",
+      "module_binding": "modules/loanPaperSignatures.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_loanPayments",
+      "module_binding": "modules/loanPayments.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_monthCloses",
+      "module_binding": "modules/monthCloses.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
+    },
+    {
+      "name": "sp_platformFeeTransfers",
+      "module_binding": "modules/companyPaymentAccounts.py",
+      "parameters": [
+        "@pjsonfile"
+      ],
+      "source": "knowledge_sync"
     }
   ]
 }

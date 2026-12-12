@@ -1,0 +1,127 @@
+{
+  "module": "collectionContactHold",
+  "description": "Collections contact suppression per borrower (RFC-006 §3.6, POSVending docs/rfcs/RFC-006-collections-contact.md). When a borrower asks not to be contacted, a hold is created IMMEDIATELY (ACTIVE) in the same transaction that stores the call result (sp_collectionContacts record_result), so no automated collections contact can leave on any channel while a person reviews it. The reviewer CONFIRMS it (permanent) or RELEASES it with a note (wrong detection). Scope: automated collections contact only (voice, WhatsApp, SMS by the collections agents). It does NOT block transactional messages (receipts, payment tickets, app notices) and is separate from clientContactPreferences, which is marketing consent only.",
+  "fields": [
+    {
+      "name": "clientId",
+      "type": "integer",
+      "required": true,
+      "fk_table": "clients",
+      "fk_column": "clientId",
+      "description": "Borrower who asked not to be contacted."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 10,
+      "description": "ACTIVE (automatic, pending review) | CONFIRMED (permanent) | RELEASED (reviewer lifted it). ACTIVE and CONFIRMED both block sp_collectionContacts reserve."
+    },
+    {
+      "name": "source",
+      "type": "string",
+      "required": true,
+      "max_length": 10,
+      "description": "CALL | WHATSAPP | ADMIN. ADMIN = a reviewer created it by hand (e.g. the borrower asked by another channel)."
+    },
+    {
+      "name": "collectionContactId",
+      "type": "integer",
+      "required": false,
+      "fk_table": "collectionContacts",
+      "fk_column": "collectionContactId",
+      "description": "Contact where the request was detected; NULL for ADMIN."
+    },
+    {
+      "name": "reviewedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "Reviewer who confirmed or released it. FK to users(userId) (PK confirmed in the live schema 2026-12-12).",
+      "fk_table": "users",
+      "fk_column": "userId"
+    },
+    {
+      "name": "reviewedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC."
+    },
+    {
+      "name": "reviewNote",
+      "type": "string",
+      "required": false,
+      "max_length": 500,
+      "description": "Mandatory on release; optional on confirm."
+    },
+    {
+      "name": "lockVersion",
+      "type": "integer",
+      "required": true,
+      "description": "Optimistic concurrency for confirm/release. Starts at 0."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId — injected by the SP, never a field."
+    },
+    {
+      "parentModule": "clients",
+      "cardinality": "1:N",
+      "notes": "History of holds per borrower; at most one blocking hold at a time."
+    },
+    {
+      "parentModule": "collectionContacts",
+      "cardinality": "1:N",
+      "notes": "The contact that triggered the hold."
+    }
+  ],
+  "roles_allowed": [
+    "Admin",
+    "Manager"
+  ],
+  "has_list_view": false,
+  "has_detail_view": false,
+  "frontend": {
+    "pageRoute": "/collections-review",
+    "allowedRoles": [
+      "Admin",
+      "Manager"
+    ],
+    "uiPattern": "No factory page: shown inside the hand-built collections review queue of the GMO Préstamos app (smartLoans/smartloans), with 'Confirmar' and 'Liberar' (note required), spinner + disabled while saving.",
+    "components": []
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/collectionContactHolds",
+        "method": "POST",
+        "description": "Staff route. Body { collectionContactHolds: [{ action, ... }] } as ONE json_file dict to modules/collectionContactHolds.py -> dbo.sp_collectionContactHolds. companyId and actor from the signed session; Admin/Manager of 1008 only. Actions: list, create (ADMIN source), confirm, release. The automatic creation from a call is NOT exposed here: it happens inside sp_collectionContacts record_result.",
+        "actions": [
+          "list",
+          "create",
+          "confirm",
+          "release"
+        ]
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.collectionContactHolds"
+    ],
+    "storedProcedures": [
+      "dbo.sp_collectionContactHolds"
+    ],
+    "hints": [
+      "State-machine SP dispatched by string @action = JSON_VALUE(@pjsonfile,'$.collectionContactHolds[0].action'): list | create | confirm | release. No generic action=1/2/3 scaffold.",
+      "CHECK status IN ('ACTIVE','CONFIRMED','RELEASED'); CHECK source IN ('CALL','WHATSAPP','ADMIN'); CHECK (source = 'ADMIN' OR collectionContactId IS NOT NULL).",
+      "Filtered UNIQUE index (companyId, clientId) WHERE status IN ('ACTIVE','CONFIRMED'): at most one blocking hold per borrower. A second request while one is blocking must be a no-op, not an error: sp_collectionContacts record_result checks for an existing blocking hold before inserting.",
+      "create (ADMIN): inserts status CONFIRMED directly (a person decided it). confirm: ACTIVE -> CONFIRMED. release: ACTIVE|CONFIRMED -> RELEASED, reviewNote mandatory. Both need @lockVersion = row lockVersion, increment it, set reviewedBy/At.",
+      "This table is created BEFORE dbo.collectionContacts' SP is installed: sp_collectionContacts reads it in reserve and writes it in record_result. The FK collectionContactId -> collectionContacts(collectionContactId) is added after both tables exist (one migration, tables first, FK last).",
+      "Every exit returns {\"result\":[{\"value\",\"msg\",\"error\"}]} as ONE JSON cell; CATCH first checks IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END.",
+      "Never deleted: history of every hold stays (audit)."
+    ]
+  }
+}

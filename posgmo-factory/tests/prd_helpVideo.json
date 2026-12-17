@@ -1,0 +1,171 @@
+{
+  "module": "helpVideo",
+  "description": "Videoteca of the GMO Prestamos app (companyId 1008 first): short help videos kept in Azure Data Lake Storage Gen2, organized in folders like a drive, played inside the app and recommended by the support assistant. The table holds the catalog only; the files live in a PRIVATE container and are played through short-lived links. FLOW: (1) a platform admin picks an MP4 plus a title, folder, audience and topics -> create_upload inserts a draft and returns a write link for that one blob; (2) the app uploads the file straight to storage with progress, so a large video never passes through the API as base64; (3) finish_upload makes the server check the stored file (exists, size, MP4 signature) and the admin publishes it; (4) borrowers and lenders see the published videos for their role at /videoteca and play them in the app; (5) the support assistant reads the same catalog and recommends the matching video inside its reply. WHY ITS OWN TABLE: the help articles' animated walkthroughs (smartloans src/help/content/*.ts, HelpVideoScene) are code, not files, and stay as they are; dbo.customerProofDocuments holds private customer documents and must not be mixed with public-to-members content. STORAGE: ADLS Gen2 is a StorageV2 account with hierarchical namespace enabled, which cannot be assumed of the current account; the owner confirms or creates it. azure-storage-blob (already in requirements.txt) works against it through the Blob endpoint, so no new SDK is needed. Env vars, values never in code (public repo): HELP_VIDEOS_STORAGE_CONNECTION_STRING, HELP_VIDEOS_CONTAINER_NAME; either unset -> 503 with a Spanish message. Container with public access OFF (same startup check as customerProofDocuments). Blob path {companyId}/{folder slug}/{guid}.mp4: never the original file name. Storage CORS: GET and PUT only from the app's own origins, including capacitor://localhost and https://localhost. CONSTRAINTS: (a) only a platform admin (is_platform_admin) creates, edits, publishes or retires; (b) company, actor and role come from the signed session, never from the body or X- headers; (c) blobPath is never returned; open returns a read-only link for that one blob, valid 60 minutes, never logged; (d) a video is listed or opened by a member only when status = 'published' and its audience is 'all' or one of the products the client holds; (e) MP4 (H.264/AAC) only, at most 200 MB, checked on the stored bytes; (f) videos contain sample data only, never a real customer's name, CLABE, INE or balance: the admin confirms this when publishing and the confirmation is stored; (g) no money moves here and no video promises approval of a loan. INTEGRATION (outside this module, by hand after the backend PR merges): (1) LoanAgents agents/support: a read-only tool get_help_videos(company_id, role) over action catalog with the worker key; the agent answers with its text plus at most one helpVideoId chosen from that list; NegotiateResponse gains optional videoId, old callers keep working; (2) smartloans_backend modules/loanChat.py: checks with the module that the videoId is published and meant for that person, drops it otherwise, and adds the line '/videoteca/{helpVideoId}' to the stored reply; dbo.loanMessages and sp_loanChat do not change; (3) smartloans LoanChatPage: draws that exact internal path as a video card (title, duration, 'Ver video') and nothing else as a link; an older app version shows it as text; (4) smartloans: /videoteca and /videoteca/:helpVideoId, entry in the side menu and in Centro de ayuda; (5) the WhatsApp assistants are a later phase: their users may have no session, so they need a decision on public links first; (6) module supportConversation (PRD written, not built) reuses the same tool. ACCEPTANCE: a published video plays and seeks on iOS, Android and web; a draft or retired video is neither listed, opened nor recommended; a lender-only video is never offered to a borrower; an expired link is renewed without losing the position; a non-MP4 renamed to .mp4 is refused; asked 'como consigo un prestamo' the assistant recommends the matching video, and asked something with no matching video it recommends none. DECIDED by the owner (2026-12-17): videos are stored in Azure ADLS, organized like a drive, played inside the app and recommended by the support agents. OPEN QUESTIONS for the owner: whether someone without a session may watch videos (proposed: no in this version); which storage account to use.",
+  "fields": [
+    {
+      "name": "title",
+      "type": "string",
+      "required": true,
+      "max_length": 120,
+      "description": "Name shown in the app and read by the assistant. 3..120 characters."
+    },
+    {
+      "name": "summary",
+      "type": "string",
+      "required": true,
+      "max_length": 400,
+      "description": "What the person learns, one or two sentences. The assistant uses it to choose the video."
+    },
+    {
+      "name": "folder",
+      "type": "string",
+      "required": true,
+      "max_length": 60,
+      "description": "Folder shown in the videoteca, e.g. 'Primeros pasos', 'Pedir un préstamo', 'Prestar dinero', 'Pagos'. One level, no slashes."
+    },
+    {
+      "name": "audience",
+      "type": "string",
+      "required": true,
+      "max_length": 10,
+      "description": "all | borrower | lender, CHECK constrained, default 'all'."
+    },
+    {
+      "name": "topics",
+      "type": "string",
+      "required": false,
+      "max_length": 300,
+      "description": "Comma-separated lower-case words people may ask with, e.g. 'ofertas,invitacion,solicitar'."
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "required": true,
+      "max_length": 10,
+      "description": "draft | published | retired, CHECK constrained, default 'draft'. Set only by the actions."
+    },
+    {
+      "name": "blobPath",
+      "type": "string",
+      "required": true,
+      "max_length": 300,
+      "description": "Path inside the private container, generated by the server. Never returned to a client."
+    },
+    {
+      "name": "sizeBytes",
+      "type": "integer",
+      "required": false,
+      "description": "Read from storage in finish_upload, never from the request. NULL until then; BIGINT not needed (limit 200 MB)."
+    },
+    {
+      "name": "durationSeconds",
+      "type": "integer",
+      "required": false,
+      "description": "Read by the admin's browser, informative. CHECK 1..3600."
+    },
+    {
+      "name": "sortOrder",
+      "type": "integer",
+      "required": true,
+      "description": "Order inside the folder, default 0."
+    },
+    {
+      "name": "sampleDataConfirmed",
+      "type": "boolean",
+      "required": true,
+      "description": "The admin confirmed the video shows sample data only. Required to publish. Default 0."
+    },
+    {
+      "name": "createdByUserId",
+      "type": "integer",
+      "required": true,
+      "description": "From the signed session. No FK: dbo.users has no primary key."
+    },
+    {
+      "name": "publishedByUserId",
+      "type": "integer",
+      "required": false,
+      "description": "From the signed session. NULL until published. No FK."
+    },
+    {
+      "name": "publishedAt",
+      "type": "datetime",
+      "required": false,
+      "description": "UTC. NULL until published."
+    }
+  ],
+  "relationships": [
+    {
+      "parentModule": "companies",
+      "cardinality": "1:N",
+      "notes": "Multi-tenant isolation via companyId, injected by the stored procedure."
+    }
+  ],
+  "roles_allowed": [
+    "Admin"
+  ],
+  "has_list_view": true,
+  "has_detail_view": true,
+  "frontend": {
+    "pageRoute": "/videoteca",
+    "allowedRoles": [
+      "Admin"
+    ],
+    "uiPattern": "Folder list + player page",
+    "components": [
+      {
+        "step": 1,
+        "name": "VideotecaList",
+        "description": "For every signed-in borrower and lender: folders as sections, each video as an IonCard button with title, summary and duration; IonSearchbar. Centered spinner with text on first load, never 'no hay videos' before the request finishes; refetch on view re-enter."
+      },
+      {
+        "step": 2,
+        "name": "VideotecaPlayer",
+        "description": "/videoteca/:helpVideoId. Native video element with controls, playsInline, no autoplay with sound. Spinner until it can play; on an expired link asks for a new one and resumes at the same second; error state with Reintentar. Related videos of the same folder below."
+      },
+      {
+        "step": 3,
+        "name": "VideotecaAdmin",
+        "description": "Platform admin only, in /admin/videoteca: upload with progress and Cancelar, button disabled while uploading; edit details, publish with the sample-data checkbox, retire. Toasts, no IonAlert."
+      }
+    ]
+  },
+  "database": {
+    "tables": [
+      "dbo.helpVideos"
+    ],
+    "storedProcedures": [
+      "dbo.sp_helpVideos"
+    ],
+    "hints": [
+      "New table dbo.helpVideos, PK helpVideoId INT IDENTITY(1,1), companyId INT NOT NULL FK -> dbo.companies(companyId). No FK on createdByUserId/publishedByUserId.",
+      "CHECK status IN ('draft','published','retired'); CHECK audience IN ('all','borrower','lender'); CHECK folder NOT LIKE '%/%'; CHECK sizeBytes IS NULL OR sizeBytes BETWEEN 1 AND 209715200; CHECK durationSeconds IS NULL OR BETWEEN 1 AND 3600; CHECK status <> 'published' OR (sizeBytes IS NOT NULL AND sampleDataConfirmed = 1).",
+      "Index (companyId, status, folder, sortOrder); UNIQUE (blobPath).",
+      "sp_helpVideos dispatches on string @action = JSON_VALUE(@pjsonfile,'$.helpVideos[0].action') with EXACTLY: list | catalog | open | list_admin | create_upload | finish_upload | update | publish | retire. No integer CRUD scaffold. Every branch filters companyId = @companyId.",
+      "list and catalog: only published rows whose audience is 'all' or matches @audience; never blobPath. open: same filter, returns blobPath to the module only, else error NOT_FOUND. update never changes blobPath, status or sizeBytes. publish only from draft; retire from draft or published. No DELETE.",
+      "DATETIME2 with SYSUTCDATETIME(), never GETDATE(). CATCH starts with IF ERROR_NUMBER() IN (2601, 2627) BEGIN EXEC dbo.sp_duplicateKeyError; RETURN; END; Messages in es-MX. Re-runnable script with a rollback next to it."
+    ]
+  },
+  "backend": {
+    "endpoints": [
+      {
+        "path": "/helpVideos",
+        "method": "POST",
+        "description": "One action-dispatch route; the body row is passed as ONE json_file dict to modules/helpVideos.py -> dbo.sp_helpVideos. list and open: signed session, audience resolved by the server from the client's products. catalog: worker key only, for LoanAgents; companyId and audience sent by the backend-controlled context. list_admin, create_upload, finish_upload, update, publish, retire: require_platform_admin_session and log_audit. create_upload returns { helpVideoId, uploadUrl, expiresInSeconds } with a create+write link for that single blob (30 minutes). finish_upload reads the blob's properties and first bytes ('ftyp' box), stores sizeBytes, and refuses and deletes the blob when it is not MP4 or is over 200 MB. open returns { url, expiresInSeconds, title }. No link or blobPath is ever logged.",
+        "actions": [
+          "list",
+          "catalog",
+          "open",
+          "list_admin",
+          "create_upload",
+          "finish_upload",
+          "update",
+          "publish",
+          "retire"
+        ],
+        "requestSchema": "{ helpVideos: [{ action, helpVideoId?, title?, summary?, folder?, audience?, topics?, sortOrder?, durationSeconds?, sampleDataConfirmed? }] }",
+        "responseSchema": "{ helpVideos: [...] } without blobPath, or { error, code } in Spanish. 400, 401, 403, 404, 409, 413, 415, 503."
+      }
+    ]
+  }
+}

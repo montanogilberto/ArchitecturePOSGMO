@@ -399,8 +399,9 @@ def test_single_sql_execution_error_fails_review():
     assert _score(issues, "database") < 90
 
 
-def test_repair_signal_is_rollback_only_and_reports_server_errors():
+def test_repair_signal_is_rollback_only_and_reports_server_errors(monkeypatch):
     from unittest.mock import patch
+    monkeypatch.delenv("FACTORY_SKIP_DB_EXECUTION", raising=False)
     from agents.database.agent import sql_errors_on_server
     out = generate_crud_sql(_spec(), _gate())
     fake = {"success": False, "details": [
@@ -411,6 +412,15 @@ def test_repair_signal_is_rollback_only_and_reports_server_errors():
     assert ex.call_args.kwargs == {"validate_only": True}  # never persists, whatever FACTORY_SQL_MODE is
     assert len(errors) == 1 and "Incorrect syntax" in errors[0]
     assert sql_errors_on_server('{"sp_action_router": "x"}') == []  # shapes the executor can't run
+
+
+def test_repair_signal_respects_skip_db_execution(monkeypatch):
+    from unittest.mock import patch
+    from agents.database.agent import sql_errors_on_server
+    monkeypatch.setenv("FACTORY_SKIP_DB_EXECUTION", "1")
+    with patch("agents.database.rules.execute_sql_on_server") as ex:
+        assert sql_errors_on_server(json.dumps(generate_crud_sql(_spec(), _gate()))) == []
+    ex.assert_not_called()
 
 
 def test_bare_ionrefresher_handler_typed_and_imported():

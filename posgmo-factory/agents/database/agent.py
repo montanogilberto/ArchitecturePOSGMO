@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from typing import AsyncGenerator
 
@@ -70,9 +71,14 @@ def llm_output_is_usable(raw) -> bool:
 def sql_errors_on_server(raw) -> list[str]:
     """Executes CRUD-shaped SQL on the real server inside a rolled-back
     transaction; returns the server's error messages (empty = valid, or a
-    shape the executor doesn't run). Never persists anything."""
+    shape the executor doesn't run). Never persists anything.
+
+    FACTORY_SKIP_DB_EXECUTION=1 skips it too: the only DB is production, and
+    even a rolled-back DDL batch takes schema locks there."""
     from agents.database.rules import execute_sql_on_server
 
+    if os.environ.get("FACTORY_SKIP_DB_EXECUTION") == "1":
+        return []
     data = _safe_load(raw)
     keys = ("create_table", "sp_upsert", "sp_all", "sp_one")
     if not all(isinstance(data.get(k), str) and data[k].strip() for k in keys):
